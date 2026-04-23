@@ -16,8 +16,9 @@ body {
   padding: 0;
   min-height: 100%;
   background:
-    radial-gradient(circle at top, rgba(116, 247, 197, 0.12), transparent 30%),
-    radial-gradient(circle at bottom right, rgba(244, 177, 131, 0.08), transparent 30%),
+    radial-gradient(circle at top, rgba(111, 255, 199, 0.16), transparent 28%),
+    radial-gradient(circle at bottom right, rgba(128, 110, 255, 0.12), transparent 26%),
+    radial-gradient(circle at bottom left, rgba(244, 177, 131, 0.08), transparent 20%),
     #07070b;
   font-family: Inter, system-ui, sans-serif;
 }
@@ -28,10 +29,18 @@ body::before {
   inset: 0;
   pointer-events: none;
   background-image:
-    linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
-  background-size: 16px 16px;
-  opacity: 0.18;
+    radial-gradient(circle, rgba(255, 255, 255, 0.16) 0.7px, transparent 0.8px);
+  background-size: 14px 14px;
+  opacity: 0.22;
+}
+
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.02), transparent 24%, transparent 76%, rgba(255, 255, 255, 0.02));
+  opacity: 0.55;
 }
 
 button,
@@ -39,3 +48,89 @@ input {
   font: inherit;
 }
 
+.font-display {
+  font-family: "Georgia", "Times New Roman", serif;
+}
+
+.font-dot {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.02em;
+  text-shadow:
+    0 0 12px rgba(255, 255, 255, 0.12),
+    0 0 24px rgba(255, 255, 255, 0.08);
+}
+
+.radio-shell {
+  backdrop-filter: blur(18px);
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.music-cover {
+  background:
+    radial-gradient(circle at 50% 35%, rgba(111, 255, 199, 0.2), transparent 36%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.01));
+}
+
+.control-btn {
+  min-width: 42px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  padding: 10px 12px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.7);
+  transition: 160ms ease;
+}
+
+.control-btn:hover {
+  border-color: rgba(111, 255, 199, 0.3);
+  color: rgba(111, 255, 199, 0.95);
+}
+
+.control-btn-primary {
+  border-color: rgba(111, 255, 199, 0.44);
+  background: rgba(111, 255, 199, 0.9);
+  color: #05060a;
+  box-shadow: 0 0 20px rgba(111, 255, 199, 0.3);
+}
+
+.control-btn-primary:hover {
+  color: #05060a;
+}
+
+.radio-input {
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.28);
+  padding: 14px 18px;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.92);
+  outline: none;
+  transition: 160ms ease;
+}
+
+.radio-input::placeholder {
+  color: rgba(255, 255, 255, 0.28);
+}
+
+.radio-input:focus {
+  border-color: rgba(111, 255, 199, 0.35);
+  box-shadow: 0 0 0 3px rgba(111, 255, 199, 0.08);
+}
+
+.radio-send {
+  width: 54px;
+  border-radius: 18px;
+  border: 1px solid rgba(111, 255, 199, 0.32);
+  background: rgba(111, 255, 199, 0.9);
+  color: #06070b;
+  font-size: 20px;
+  transition: 160ms ease;
+}
+
+.radio-send:hover {
+  box-shadow: 0 0 24px rgba(111, 255, 199, 0.28);
+}

@@ -10,4 +10,4 @@ coverage
 .env.local
 .env.*.local
 *.log
-
+*.tsbuildinfo

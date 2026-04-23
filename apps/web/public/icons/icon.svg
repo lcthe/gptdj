@@ -1,0 +1,38 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="512" height="512" rx="108" fill="#07070B"/>
+  <rect x="24" y="24" width="464" height="464" rx="92" fill="url(#panel)" stroke="rgba(255,255,255,0.12)"/>
+  <g opacity="0.22">
+    <circle cx="96" cy="96" r="2" fill="#FFFFFF"/>
+    <circle cx="128" cy="96" r="2" fill="#FFFFFF"/>
+    <circle cx="160" cy="96" r="2" fill="#FFFFFF"/>
+    <circle cx="96" cy="128" r="2" fill="#FFFFFF"/>
+    <circle cx="128" cy="128" r="2" fill="#FFFFFF"/>
+    <circle cx="160" cy="128" r="2" fill="#FFFFFF"/>
+    <circle cx="352" cy="384" r="2" fill="#FFFFFF"/>
+    <circle cx="384" cy="384" r="2" fill="#FFFFFF"/>
+    <circle cx="416" cy="384" r="2" fill="#FFFFFF"/>
+    <circle cx="352" cy="416" r="2" fill="#FFFFFF"/>
+    <circle cx="384" cy="416" r="2" fill="#FFFFFF"/>
+    <circle cx="416" cy="416" r="2" fill="#FFFFFF"/>
+  </g>
+  <rect x="78" y="78" width="356" height="356" rx="72" fill="url(#inner)" stroke="rgba(255,255,255,0.08)"/>
+  <circle cx="256" cy="256" r="118" fill="url(#glow)" opacity="0.18"/>
+  <path d="M190 181H312" stroke="#6FFFC7" stroke-width="10" stroke-linecap="round" opacity="0.85"/>
+  <path d="M190 331H312" stroke="#F4B183" stroke-width="8" stroke-linecap="round" opacity="0.4"/>
+  <text x="256" y="292" text-anchor="middle" fill="#F6FFF9" font-size="150" font-weight="700" font-family="Arial, Helvetica, sans-serif" letter-spacing="8">GJ</text>
+  <defs>
+    <linearGradient id="panel" x1="58" y1="42" x2="448" y2="474" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#11131A"/>
+      <stop offset="0.5" stop-color="#0B0C11"/>
+      <stop offset="1" stop-color="#14111C"/>
+    </linearGradient>
+    <linearGradient id="inner" x1="110" y1="90" x2="406" y2="430" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0F1118"/>
+      <stop offset="1" stop-color="#090A0F"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(256 235) rotate(90) scale(140)">
+      <stop stop-color="#6FFFC7"/>
+      <stop offset="1" stop-color="#6FFFC7" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+</svg>
