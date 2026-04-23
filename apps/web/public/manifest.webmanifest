@@ -1,0 +1,11 @@
+{
+  "name": "GPTDJ",
+  "short_name": "GPTDJ",
+  "description": "AI music radio and conversational playback planner",
+  "display": "standalone",
+  "background_color": "#07070b",
+  "theme_color": "#07070b",
+  "start_url": "/",
+  "icons": []
+}
+
