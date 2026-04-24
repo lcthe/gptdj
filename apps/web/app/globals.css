@@ -1003,7 +1003,7 @@ html[data-theme="day"] .theme-chat-composer {
 .gptdj-queue-item {
   width: 100%;
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   border: 0;
@@ -1020,6 +1020,39 @@ html[data-theme="day"] .theme-chat-composer {
 
 .gptdj-queue-item:hover {
   background: rgba(17, 90, 63, 0.42);
+}
+
+.gptdj-queue-main {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+}
+
+.gptdj-queue-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-muted);
+  font-size: 16px;
+  line-height: 1;
+  transition: 160ms ease;
+}
+
+.gptdj-queue-remove:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text-primary);
 }
 
 .gptdj-queue-item-active .gptdj-queue-index,
@@ -1097,6 +1130,7 @@ html[data-theme="day"] .theme-chat-composer {
 .gptdj-chat-meta {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   margin-bottom: 8px;
 }
@@ -1153,6 +1187,42 @@ html[data-theme="day"] .theme-chat-composer {
   flex: 1;
   height: 1px;
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.16), transparent);
+}
+
+.gptdj-chat-voice-btn,
+.gptdj-chat-voice-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+  border: 1px solid rgba(111, 255, 199, 0.18);
+  border-radius: 999px;
+  background: rgba(111, 255, 199, 0.06);
+  color: rgba(111, 255, 199, 0.92);
+  transition: 160ms ease;
+}
+
+.gptdj-chat-voice-btn {
+  padding: 0 10px;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.gptdj-chat-voice-toggle {
+  padding: 0 12px;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.gptdj-chat-voice-btn:hover,
+.gptdj-chat-voice-toggle:hover,
+.gptdj-chat-voice-btn-active,
+.gptdj-chat-voice-toggle-active {
+  border-color: rgba(111, 255, 199, 0.38);
+  background: rgba(111, 255, 199, 0.14);
+  color: rgba(111, 255, 199, 1);
 }
 
 .gptdj-chat-row-user .gptdj-chat-bubble-wrap {

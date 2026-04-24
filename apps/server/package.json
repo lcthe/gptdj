@@ -16,8 +16,10 @@
     "@neteasecloudmusicapienhanced/api": "^4.32.0",
     "dotenv": "16.4.5",
     "fastify": "5.0.0",
+    "fish-audio": "^0.1.0",
     "pg": "^8.20.0",
     "redis": "^4.7.0",
+    "undici": "^7.13.0",
     "zod": "3.23.8"
   },
   "devDependencies": {

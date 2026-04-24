@@ -26,7 +26,22 @@ const envSchema = z.object({
   LLM_BASE_URL: z.string().optional(),
   LLM_API_KEY: z.string().optional(),
   DEEPSEEK_API_KEY: z.string().optional(),
-  DASHSCOPE_API_KEY: z.string().optional()
+  DASHSCOPE_API_KEY: z.string().optional(),
+  SERVER_PROXY_ENABLED: z
+    .union([z.boolean(), z.string()])
+    .transform((value) => {
+      if (typeof value === "boolean") {
+        return value;
+      }
+
+      return value.toLowerCase() === "true";
+    })
+    .default(false),
+  SERVER_PROXY_URL: z.string().url().optional(),
+  FISH_AUDIO_API_KEY: z.string().optional(),
+  FISH_AUDIO_BASE_URL: z.string().url().optional(),
+  FISH_AUDIO_REFERENCE_ID: z.string().optional(),
+  FISH_AUDIO_MODEL: z.string().optional()
 });
 
 export const env = envSchema.parse(process.env);

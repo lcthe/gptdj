@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { createClient } from "redis";
 import { env } from "./config/env";
 
@@ -15,6 +17,8 @@ type NeteaseSessionPayload = {
 
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
 const SESSION_KEY_PREFIX = "gptdj:netease:session:";
+const FALLBACK_STORE_DIR = path.resolve(process.cwd(), ".runtime");
+const FALLBACK_STORE_FILE = path.join(FALLBACK_STORE_DIR, "netease-sessions.json");
 
 const inMemorySessions = new Map<string, { payload: NeteaseSessionPayload; expiresAt: number }>();
 
@@ -30,6 +34,81 @@ type BasicRedisClient = {
 
 let redisClient: BasicRedisClient | null = null;
 let redisConnectPromise: Promise<BasicRedisClient | null> | null = null;
+let fileStoreLoaded = false;
+let fileStoreWritePromise: Promise<void> = Promise.resolve();
+let lastRedisError = "";
+
+const getExpiresAt = () => Date.now() + SESSION_TTL_SECONDS * 1000;
+
+const pruneExpiredSessions = () => {
+  const now = Date.now();
+
+  for (const [sessionId, stored] of inMemorySessions.entries()) {
+    if (stored.expiresAt <= now) {
+      inMemorySessions.delete(sessionId);
+    }
+  }
+};
+
+const persistFallbackStore = async () => {
+  pruneExpiredSessions();
+
+  await mkdir(FALLBACK_STORE_DIR, { recursive: true });
+
+  const serialized = JSON.stringify(
+    Array.from(inMemorySessions.entries()).map(([sessionId, stored]) => ({
+      sessionId,
+      payload: stored.payload,
+      expiresAt: stored.expiresAt
+    })),
+    null,
+    2
+  );
+
+  await writeFile(FALLBACK_STORE_FILE, serialized, "utf-8");
+};
+
+const queueFallbackStoreWrite = () => {
+  fileStoreWritePromise = fileStoreWritePromise
+    .then(() => persistFallbackStore())
+    .catch(() => undefined);
+
+  return fileStoreWritePromise;
+};
+
+const loadFallbackStore = async () => {
+  if (fileStoreLoaded) {
+    return;
+  }
+
+  fileStoreLoaded = true;
+
+  try {
+    const raw = await readFile(FALLBACK_STORE_FILE, "utf-8");
+    const parsed = JSON.parse(raw) as Array<{
+      sessionId: string;
+      payload: NeteaseSessionPayload;
+      expiresAt: number;
+    }>;
+
+    for (const item of parsed) {
+      if (!item?.sessionId || !item?.payload || typeof item.expiresAt !== "number") {
+        continue;
+      }
+
+      if (item.expiresAt <= Date.now()) {
+        continue;
+      }
+
+      inMemorySessions.set(item.sessionId, {
+        payload: item.payload,
+        expiresAt: item.expiresAt
+      });
+    }
+  } catch {
+    // Ignore missing or invalid fallback store files and start clean.
+  }
+};
 
 const getMemorySession = (sessionId: string) => {
   const stored = inMemorySessions.get(sessionId);
@@ -49,7 +128,7 @@ const getMemorySession = (sessionId: string) => {
 const setMemorySession = (payload: NeteaseSessionPayload) => {
   inMemorySessions.set(payload.id, {
     payload,
-    expiresAt: Date.now() + SESSION_TTL_SECONDS * 1000
+    expiresAt: getExpiresAt()
   });
 };
 
@@ -70,9 +149,11 @@ const getRedisClient = async () => {
 
       client.on("error", () => undefined);
       await client.connect();
+      lastRedisError = "";
       redisClient = client;
       return client;
-    } catch {
+    } catch (error) {
+      lastRedisError = error instanceof Error ? error.message : "Unknown Redis connection error";
       redisConnectPromise = null;
       redisClient = null;
       return null;
@@ -97,7 +178,9 @@ export const createNeteaseSession = async (input: { cookie: string; profile: Net
       EX: SESSION_TTL_SECONDS
     });
   } else {
+    await loadFallbackStore();
     setMemorySession(payload);
+    await queueFallbackStoreWrite();
   }
 
   return payload.id;
@@ -111,6 +194,7 @@ export const getNeteaseSession = async (sessionId: string) => {
     return raw ? (JSON.parse(raw) as NeteaseSessionPayload) : null;
   }
 
+  await loadFallbackStore();
   return getMemorySession(sessionId);
 };
 
@@ -121,11 +205,57 @@ export const clearNeteaseSession = async (sessionId: string) => {
     await client.del(`${SESSION_KEY_PREFIX}${sessionId}`);
   }
 
+  await loadFallbackStore();
   inMemorySessions.delete(sessionId);
+  await queueFallbackStoreWrite();
 };
 
 export const closeSessionStore = async () => {
+  await queueFallbackStoreWrite();
+
   if (redisClient?.isOpen) {
     await redisClient.quit();
   }
+};
+
+export const initializeSessionStore = async () => {
+  const client = await getRedisClient();
+
+  if (!client) {
+    await loadFallbackStore();
+  }
+
+  return client;
+};
+
+export const getSessionStoreStatus = () => {
+  pruneExpiredSessions();
+
+  let redisHost = "unknown";
+  let redisPort = "unknown";
+
+  try {
+    const redisUrl = new URL(env.REDIS_URL);
+    redisHost = redisUrl.hostname || "unknown";
+    redisPort = redisUrl.port || "6379";
+  } catch {
+    redisHost = "invalid";
+    redisPort = "invalid";
+  }
+
+  return {
+    mode: redisClient?.isOpen ? "redis" : "file-fallback",
+    redis: {
+      configured: Boolean(env.REDIS_URL),
+      connected: Boolean(redisClient?.isOpen),
+      host: redisHost,
+      port: redisPort,
+      error: lastRedisError
+    },
+    fallback: {
+      loaded: fileStoreLoaded,
+      file: FALLBACK_STORE_FILE,
+      sessionCount: inMemorySessions.size
+    }
+  };
 };

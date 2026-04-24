@@ -6,6 +6,15 @@ import { env } from "./config/env";
 import { checkDatabaseHealth, closeDatabase } from "./db";
 import { chatRequestSchema, generateChatReply } from "./chat";
 import {
+  getFishAudioBase,
+  getFishAudioModel,
+  hasFishAudioReferenceId,
+  isFishAudioConfigured,
+  listFishAudioVoices,
+  synthesizeFishAudioSpeech
+} from "./fish-audio";
+import { configureNetworkProxy } from "./network-proxy";
+import {
   checkNeteaseQrLogin,
   createNeteaseQrLogin,
   getNeteaseLoginProfile,
@@ -19,7 +28,14 @@ import {
   listPersistedSourcePlaylists,
   upsertNeteaseSourceAccount
 } from "./music-source-store";
-import { clearNeteaseSession, closeSessionStore, createNeteaseSession, getNeteaseSession } from "./session-store";
+import {
+  clearNeteaseSession,
+  closeSessionStore,
+  createNeteaseSession,
+  getNeteaseSession,
+  getSessionStoreStatus,
+  initializeSessionStore
+} from "./session-store";
 
 const neteaseCookieBodySchema = z.object({
   cookie: z.string().min(1)
@@ -31,6 +47,12 @@ const neteaseSyncStartBodySchema = z.object({
 
 const neteaseQrCheckBodySchema = z.object({
   key: z.string().min(1)
+});
+
+const fishTtsBodySchema = z.object({
+  text: z.string().min(1),
+  language: z.enum(["zh", "en"]).optional(),
+  referenceId: z.string().min(1).optional()
 });
 
 type NeteaseSyncWarning = {
@@ -379,6 +401,81 @@ app.get("/health", async () => {
 
 app.get("/api/db/status", async () => {
   return await checkDatabaseHealth();
+});
+
+app.get("/api/tts/voices", async (request, reply) => {
+  const query = z
+    .object({
+      language: z.string().min(1).optional()
+    })
+    .safeParse(request.query);
+
+  if (!isFishAudioConfigured()) {
+    reply.status(503);
+
+    return {
+      ok: false,
+      error: "Fish Audio is not configured"
+    };
+  }
+
+  try {
+    const voices = await listFishAudioVoices(query.success ? query.data.language : undefined);
+
+    return {
+      ok: true,
+      items: voices
+    };
+  } catch (error) {
+    reply.status(500);
+
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Failed to load Fish Audio voices"
+    };
+  }
+});
+
+app.post("/api/tts/speak", async (request, reply) => {
+  const parsed = fishTtsBodySchema.safeParse(request.body);
+
+  if (!parsed.success) {
+    reply.status(400);
+
+    return {
+      ok: false,
+      error: "Invalid Fish Audio TTS payload",
+      issues: parsed.error.flatten()
+    };
+  }
+
+  if (!isFishAudioConfigured()) {
+    reply.status(503);
+
+    return {
+      ok: false,
+      error: "Fish Audio is not configured"
+    };
+  }
+
+  try {
+    const result = await synthesizeFishAudioSpeech(parsed.data);
+
+    reply.header("Content-Type", result.contentType);
+    reply.header("Cache-Control", "no-store");
+    reply.header("X-GPTDJ-TTS-Provider", "fish-audio");
+    reply.header("X-GPTDJ-TTS-Reference", result.referenceId);
+    reply.header("X-GPTDJ-TTS-Model", result.model);
+
+    return reply.send(result.audioBuffer);
+  } catch (error) {
+    reply.status(500);
+
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Fish Audio TTS failed"
+    };
+  }
 });
 
 app.post("/api/chat", async (request, reply) => {
@@ -948,8 +1045,11 @@ const start = async () => {
       methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
     });
 
+    const proxyStatus = await configureNetworkProxy();
     const database = await checkDatabaseHealth();
     const databaseTarget = getDatabaseTarget();
+    await initializeSessionStore();
+    const sessionStore = getSessionStoreStatus();
 
     app.log.info(
       `Starting GPTDJ server | ${formatLogContext({
@@ -966,6 +1066,37 @@ const start = async () => {
         database: databaseTarget.database,
         user: databaseTarget.user,
         schema: databaseTarget.schema
+      })}`
+    );
+
+    app.log.info(
+      `Session store configured | ${formatLogContext({
+        mode: sessionStore.mode,
+        redisHost: sessionStore.redis.host,
+        redisPort: sessionStore.redis.port,
+        redisConnected: sessionStore.redis.connected ? "yes" : "no",
+        fallbackLoaded: sessionStore.fallback.loaded ? "yes" : "no",
+        fallbackSessions: sessionStore.fallback.sessionCount,
+        fallbackFile: sessionStore.mode === "file-fallback" ? sessionStore.fallback.file : undefined,
+        redisError: sessionStore.redis.connected ? undefined : sessionStore.redis.error
+      })}`
+    );
+
+    app.log.info(
+      `Network proxy configured | ${formatLogContext({
+        enabled: proxyStatus.enabled ? "yes" : "no",
+        active: proxyStatus.configured ? "yes" : "no",
+        proxyUrl: proxyStatus.url || undefined,
+        reason: proxyStatus.reason
+      })}`
+    );
+
+    app.log.info(
+      `Fish Audio TTS configured | ${formatLogContext({
+        enabled: isFishAudioConfigured() ? "yes" : "no",
+        baseUrl: isFishAudioConfigured() ? getFishAudioBase() : undefined,
+        model: isFishAudioConfigured() ? getFishAudioModel() : undefined,
+        referenceConfigured: hasFishAudioReferenceId() ? "yes" : "no"
       })}`
     );
 

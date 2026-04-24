@@ -215,6 +215,9 @@ const copy = {
     chatTitle: "Chat Room",
     chatHint: "AI replies on the left, listener messages on the right.",
     sendLabel: "Send",
+    voicePlay: "Play",
+    voiceStop: "Stop",
+    voiceAuto: "Auto Voice",
     sidebarTitle: "Other",
     neteaseTitle: "NetEase Cloud Music",
     neteaseHint: "Scan to connect your account and load your own playlists.",
@@ -282,6 +285,9 @@ const copy = {
     chatTitle: "聊天区",
     chatHint: "左边 AI 回复，右边用户提问，每条消息都带头像、名称和时间。",
     sendLabel: "发送",
+    voicePlay: "播放",
+    voiceStop: "停止",
+    voiceAuto: "自动朗读",
     sidebarTitle: "其他",
     neteaseTitle: "网易云音乐",
     neteaseHint: "扫码连接你的账号，然后加载你自己的歌单。",
@@ -376,7 +382,8 @@ const initialChat = {
 const storageKeys = {
   language: "gptdj.language",
   theme: "gptdj.theme",
-  volume: "gptdj.volume"
+  volume: "gptdj.volume",
+  ttsAuto: "gptdj.tts.auto"
 };
 
 const getCurrentTime = () =>
@@ -517,6 +524,18 @@ const formatNeteaseUiError = (language: Language, scope: "connect" | "sync" | "t
   }
 
   if (scope === "tracks") {
+    if (raw === "Missing NetEase session" || raw === "Session not found" || raw === "Session mismatch") {
+      return language === "zh" ? "网易云登录状态已失效，请重新登录。" : "Your NetEase session expired. Please sign in again.";
+    }
+
+    if (raw === "Playlist not found") {
+      return language === "zh" ? "这个歌单在本地库里不存在，请重新同步。" : "This playlist is missing from the local library. Please sync again.";
+    }
+
+    if (raw === "Forbidden") {
+      return language === "zh" ? "当前账号无权查看这个歌单的曲目。" : "Your current session cannot access this playlist.";
+    }
+
     return String(text.neteaseTracksError);
   }
 
@@ -559,10 +578,15 @@ const formatClockDate = (date: Date, language: Language) => {
 
 const hasPlayableAudio = (item?: QueueItem | null) => Boolean(item?.audioUrl);
 
+const isNeteaseSessionError = (message?: string) =>
+  message === "Missing NetEase session" || message === "Session not found" || message === "Session mismatch";
+
 export default function HomePage() {
   const waveformRef = useRef<HTMLDivElement>(null);
   const chatStageRef = useRef<HTMLDivElement>(null);
   const waveSurferRef = useRef<WaveSurfer | null>(null);
+  const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsAudioUrlRef = useRef("");
   const waveIsReadyRef = useRef(false);
   const shouldAutoPlayRef = useRef(false);
   const queueLengthRef = useRef(0);
@@ -612,10 +636,13 @@ export default function HomePage() {
   const [playerError, setPlayerError] = useState("");
   const [volume, setVolume] = useState(0.72);
   const [clockNow, setClockNow] = useState(() => new Date());
+  const [ttsAutoEnabled, setTtsAutoEnabled] = useState(false);
+  const [speakingMessageId, setSpeakingMessageId] = useState("");
 
   useEffect(() => {
     const savedLanguage = window.localStorage.getItem(storageKeys.language) as Language | null;
     const savedTheme = window.localStorage.getItem(storageKeys.theme) as ThemeMode | null;
+    const savedTtsAuto = window.localStorage.getItem(storageKeys.ttsAuto);
 
     if (savedLanguage === "zh" || savedLanguage === "en") {
       setLanguage(savedLanguage);
@@ -631,6 +658,10 @@ export default function HomePage() {
 
     if (Number.isFinite(parsedVolume)) {
       setVolume(Math.max(0, Math.min(1, parsedVolume)));
+    }
+
+    if (savedTtsAuto === "true") {
+      setTtsAutoEnabled(true);
     }
   }, []);
 
@@ -656,6 +687,16 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
+    window.localStorage.setItem(storageKeys.ttsAuto, String(ttsAutoEnabled));
+  }, [ttsAutoEnabled]);
+
+  useEffect(() => {
+    return () => {
+      stopSpeaking();
+    };
+  }, []);
+
+  useEffect(() => {
     const stage = chatStageRef.current;
 
     if (!stage) {
@@ -671,6 +712,20 @@ export default function HomePage() {
     };
   }, [chatMessages.length, chatError, isSending]);
 
+  useEffect(() => {
+    if (!ttsAutoEnabled || !chatStarted || isSending) {
+      return;
+    }
+
+    const latestMessage = chatMessages[chatMessages.length - 1];
+
+    if (!latestMessage || latestMessage.role !== "assistant" || latestMessage.id === speakingMessageId) {
+      return;
+    }
+
+    speakAssistantMessage(latestMessage);
+  }, [chatMessages, chatStarted, isSending, speakingMessageId, ttsAutoEnabled]);
+
   const text = copy[language];
   const queue = playerQueue;
   const currentTrack = queue[currentTrackIndex] || queue[0];
@@ -680,6 +735,95 @@ export default function HomePage() {
   );
   const neteaseSyncInProgress = Boolean(neteaseSyncJobId);
   const noPlayableAudioMessage = String(text.noPlayableAudio);
+  const canUseSpeechSynthesis = typeof window !== "undefined" && "speechSynthesis" in window;
+  const stopSpeaking = () => {
+    if (ttsAudioRef.current) {
+      ttsAudioRef.current.pause();
+      ttsAudioRef.current = null;
+    }
+
+    if (ttsAudioUrlRef.current) {
+      URL.revokeObjectURL(ttsAudioUrlRef.current);
+      ttsAudioUrlRef.current = "";
+    }
+
+    if (!canUseSpeechSynthesis) {
+      setSpeakingMessageId("");
+      return;
+    }
+
+    window.speechSynthesis.cancel();
+    setSpeakingMessageId("");
+  };
+  const speakAssistantMessage = async (message: ChatUiMessage) => {
+    if (message.role !== "assistant" || !message.body.trim()) {
+      return;
+    }
+
+    if (speakingMessageId === message.id) {
+      stopSpeaking();
+      return;
+    }
+
+    stopSpeaking();
+
+    try {
+      const response = await fetch(`${apiBaseUrl}/api/tts/speak`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          text: message.body,
+          language
+        })
+      });
+
+      if (response.ok) {
+        const audioBlob = await response.blob();
+        const audioUrl = URL.createObjectURL(audioBlob);
+        const audio = new Audio(audioUrl);
+
+        ttsAudioRef.current = audio;
+        ttsAudioUrlRef.current = audioUrl;
+        audio.onplay = () => setSpeakingMessageId(message.id);
+        audio.onended = () => {
+          if (ttsAudioUrlRef.current) {
+            URL.revokeObjectURL(ttsAudioUrlRef.current);
+            ttsAudioUrlRef.current = "";
+          }
+          ttsAudioRef.current = null;
+          setSpeakingMessageId((current) => (current === message.id ? "" : current));
+        };
+        audio.onerror = () => {
+          if (ttsAudioUrlRef.current) {
+            URL.revokeObjectURL(ttsAudioUrlRef.current);
+            ttsAudioUrlRef.current = "";
+          }
+          ttsAudioRef.current = null;
+          setSpeakingMessageId((current) => (current === message.id ? "" : current));
+        };
+        await audio.play();
+        return;
+      }
+    } catch {
+      // Fall through to browser speech synthesis.
+    }
+
+    if (!canUseSpeechSynthesis) {
+      return;
+    }
+
+    const utterance = new SpeechSynthesisUtterance(message.body);
+    utterance.lang = language === "zh" ? "zh-CN" : "en-US";
+    utterance.rate = 1;
+    utterance.pitch = 1;
+    utterance.onstart = () => setSpeakingMessageId(message.id);
+    utterance.onend = () => setSpeakingMessageId((current) => (current === message.id ? "" : current));
+    utterance.onerror = () => setSpeakingMessageId((current) => (current === message.id ? "" : current));
+
+    window.speechSynthesis.speak(utterance);
+  };
   const neteaseLibrarySummary = neteaseSyncSummary
     ? language === "zh"
       ? `${String(text.neteaseLibrarySummary)} ${neteaseSyncSummary.playlistCount} 个歌单，${neteaseSyncSummary.trackCount} 首歌曲`
@@ -722,8 +866,8 @@ export default function HomePage() {
         }
 
         await restoreNeteaseSession(sessionId);
-      } catch {
-        if (!cancelled) {
+      } catch (error) {
+        if (!cancelled && isNeteaseSessionError(error instanceof Error ? error.message : undefined)) {
           clearBrowserCookie(neteaseSessionCookieName);
         }
       }
@@ -982,21 +1126,68 @@ export default function HomePage() {
     }));
   };
 
-  const playPersistedPlaylistTrack = (tracks: PersistedPlaylistTrack[], trackIndex: number, sourcePlaylistId: string) => {
-    const nextQueue = mapPersistedTracksToQueue(tracks);
+  const mapPersistedTrackToQueueItem = (track: PersistedPlaylistTrack, state: string): QueueItem => ({
+    id: String(track.sourceTrackId),
+    title: track.title,
+    artist: track.artist || (language === "zh" ? "未知艺术家" : "Unknown artist"),
+    duration: formatDurationMs(track.durationMs),
+    state,
+    audioUrl: track.playableStatus === "available" ? buildTrackAudioProxyUrl(String(track.sourceTrackId)) : ""
+  });
 
-    if (nextQueue.length === 0) {
+  const playPersistedPlaylistTrack = (track: PersistedPlaylistTrack, sourcePlaylistId: string) => {
+    const queuedItem = mapPersistedTrackToQueueItem(track, String(text.queueStateQueued));
+    setPlayerQueueSourcePlaylistId(sourcePlaylistId);
+    const existingIndex = playerQueue.findIndex((item) => item.id === queuedItem.id);
+    const queueWithoutTrack = existingIndex >= 0 ? playerQueue.filter((item) => item.id !== queuedItem.id) : playerQueue;
+    const nextQueue = [queuedItem, ...queueWithoutTrack].map((item, index) => ({
+      ...item,
+      state: index === 0 ? String(text.queueStateLive) : String(text.queueStateQueued)
+    }));
+    const canPlay = hasPlayableAudio(nextQueue[0]);
+
+    shouldAutoPlayRef.current = canPlay;
+    setPlayerQueue(nextQueue);
+    setCurrentTrackIndex(0);
+    setIsPlaying(canPlay);
+    setPlayerError(canPlay ? "" : noPlayableAudioMessage);
+  };
+
+  const removeQueueItem = (removeIndex: number) => {
+    if (removeIndex < 0 || removeIndex >= playerQueue.length) {
       return;
     }
 
-    setPlayerQueue(nextQueue);
-    setPlayerQueueSourcePlaylistId(sourcePlaylistId);
-    const nextTrackIndex = Math.max(0, Math.min(trackIndex, nextQueue.length - 1));
-    const canPlay = hasPlayableAudio(nextQueue[nextTrackIndex]);
+    const nextQueue = playerQueue.filter((_, index) => index !== removeIndex);
+
+    if (nextQueue.length === 0) {
+      shouldAutoPlayRef.current = false;
+      setPlayerQueue([]);
+      setCurrentTrackIndex(0);
+      setIsPlaying(false);
+      setPlayerError("");
+      setPlayerQueueSourcePlaylistId(null);
+      return;
+    }
+
+    let nextIndex = currentTrackIndex;
+
+    if (removeIndex < currentTrackIndex) {
+      nextIndex = currentTrackIndex - 1;
+    } else if (removeIndex === currentTrackIndex) {
+      nextIndex = Math.min(currentTrackIndex, nextQueue.length - 1);
+    }
+
+    const normalizedQueue = nextQueue.map((item, index) => ({
+      ...item,
+      state: index === nextIndex ? String(text.queueStateLive) : String(text.queueStateQueued)
+    }));
+    const canPlay = hasPlayableAudio(normalizedQueue[nextIndex]);
 
     shouldAutoPlayRef.current = canPlay;
-    setCurrentTrackIndex(nextTrackIndex);
-    setIsPlaying(canPlay);
+    setPlayerQueue(normalizedQueue);
+    setCurrentTrackIndex(nextIndex);
+    setIsPlaying(removeIndex === currentTrackIndex ? canPlay : isPlaying);
     setPlayerError(canPlay ? "" : noPlayableAudioMessage);
   };
 
@@ -1250,8 +1441,19 @@ export default function HomePage() {
       setSelectedPlaylistTitle(data.playlist.title || title);
       setSelectedPlaylistTracks(data.tracks);
     } catch (error) {
+      const rawMessage = error instanceof Error ? error.message : undefined;
+
+      if (isNeteaseSessionError(rawMessage)) {
+        clearBrowserCookie(neteaseSessionCookieName);
+        setNeteaseProfile(null);
+        setNeteasePlaylists([]);
+        setSelectedPlaylistId("");
+        setSelectedPlaylistTitle("");
+        setSelectedPlaylistTracks([]);
+      }
+
       setNeteaseError(
-        formatNeteaseUiError(language, "tracks", error instanceof Error ? error.message : undefined)
+        formatNeteaseUiError(language, "tracks", rawMessage)
       );
     } finally {
       setPlaylistTracksLoading(false);
@@ -1734,19 +1936,31 @@ export default function HomePage() {
                     <div className="queue-list">
                       {queue.length > 0 ? (
                         queue.map((item, index) => (
-                          <button
-                            key={`${item.title}-${index}`}
+                          <div
+                            key={`${item.id || item.title}-${index}`}
                             className={`queue-item gptdj-queue-item ${index === currentTrackIndex ? "gptdj-queue-item-active" : ""}`}
-                            onClick={() => playTrackAtIndex(index)}
-                            type="button"
                           >
-                            <div className="gptdj-queue-index">{index === currentTrackIndex ? "▶" : String(index + 1)}</div>
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-medium">{item.title}</p>
-                              <p className="theme-text-secondary truncate text-xs">{item.artist}</p>
-                            </div>
-                            <span className="block theme-text-muted text-xs">{item.duration}</span>
-                          </button>
+                            <button
+                              className="gptdj-queue-main"
+                              onClick={() => playTrackAtIndex(index)}
+                              type="button"
+                            >
+                              <div className="gptdj-queue-index">{index === currentTrackIndex ? "▶" : String(index + 1)}</div>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-medium">{item.title}</p>
+                                <p className="theme-text-secondary truncate text-xs">{item.artist}</p>
+                              </div>
+                              <span className="block theme-text-muted text-xs">{item.duration}</span>
+                            </button>
+                            <button
+                              aria-label={language === "zh" ? "从播放列表删除" : "Remove from queue"}
+                              className="gptdj-queue-remove"
+                              onClick={() => removeQueueItem(index)}
+                              type="button"
+                            >
+                              ×
+                            </button>
+                          </div>
                         ))
                       ) : (
                         <article className="gptdj-side-card">
@@ -1766,6 +1980,13 @@ export default function HomePage() {
                     <div className="gptdj-chat-history-hint">
                       <span className="gptdj-chat-history-line" />
                       <span>{language === "zh" ? "向上滑动查看更早消息" : "Scroll up to view earlier messages"}</span>
+                      <button
+                        className={`gptdj-chat-voice-toggle ${ttsAutoEnabled ? "gptdj-chat-voice-toggle-active" : ""}`}
+                        onClick={() => setTtsAutoEnabled((current) => !current)}
+                        type="button"
+                      >
+                        {text.voiceAuto}
+                      </button>
                       <span className="gptdj-chat-history-line" />
                     </div>
                   ) : null}
@@ -1784,6 +2005,18 @@ export default function HomePage() {
                             <div className={`gptdj-chat-meta ${item.role === "user" ? "gptdj-chat-meta-user" : ""}`}>
                               <span className="gptdj-chat-name">{item.meta}</span>
                               <span className="gptdj-chat-time">{item.time}</span>
+                              {item.role === "assistant" ? (
+                                <button
+                                  aria-label={speakingMessageId === item.id ? String(text.voiceStop) : String(text.voicePlay)}
+                                  className={`gptdj-chat-voice-btn ${
+                                    speakingMessageId === item.id ? "gptdj-chat-voice-btn-active" : ""
+                                  }`}
+                                  onClick={() => speakAssistantMessage(item)}
+                                  type="button"
+                                >
+                                  {speakingMessageId === item.id ? text.voiceStop : text.voicePlay}
+                                </button>
+                              ) : null}
                             </div>
                             <div
                               className={`gptdj-chat-bubble ${
@@ -1898,7 +2131,7 @@ export default function HomePage() {
                               : ""
                           }`}
                           onClick={() =>
-                            playPersistedPlaylistTrack(selectedPlaylistTracks, index, selectedPlaylistId)
+                            playPersistedPlaylistTrack(track, selectedPlaylistId)
                           }
                           type="button"
                         >
