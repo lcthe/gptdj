@@ -1,8 +1,62 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
 import { env } from "./config/env";
 import { checkDatabaseHealth, closeDatabase } from "./db";
 import { chatRequestSchema, generateChatReply } from "./chat";
+import {
+  checkNeteaseQrLogin,
+  createNeteaseQrLogin,
+  getNeteaseLoginProfile,
+  getNeteasePlaylistTracks,
+  getNeteaseUserPlaylists
+} from "./netease";
+import {
+  persistNeteasePlaylist,
+  listPersistedPlaylistTracks,
+  listPersistedSourcePlaylists,
+  upsertNeteaseSourceAccount
+} from "./music-source-store";
+import { clearNeteaseSession, closeSessionStore, createNeteaseSession, getNeteaseSession } from "./session-store";
+
+const neteaseCookieBodySchema = z.object({
+  cookie: z.string().min(1)
+});
+
+const neteaseQrCheckBodySchema = z.object({
+  key: z.string().min(1)
+});
+
+type NeteaseSyncWarning = {
+  playlistId: number;
+  playlistName: string;
+  error: string;
+};
+
+type NeteaseSyncJob = {
+  id: string;
+  status: "queued" | "running" | "saving" | "completed" | "failed";
+  phase: "fetching" | "saving" | "completed" | "failed";
+  profile: {
+    uid: number;
+    nickname: string;
+    avatarUrl: string;
+  };
+  totalPlaylists: number;
+  processedPlaylists: number;
+  warningCount: number;
+  warnings: NeteaseSyncWarning[];
+  startedAt: string;
+  updatedAt: string;
+  completedAt?: string;
+  persisted?: {
+    sourceAccountId: number;
+    playlistCount: number;
+    trackCount: number;
+  };
+  error?: string;
+};
 
 const app = Fastify({
   logger: env.LOG_PRETTY
@@ -51,6 +105,176 @@ const getDatabaseTarget = () => {
       user: "unknown",
       schema: env.DATABASE_SCHEMA
     };
+  }
+};
+
+const neteaseSyncJobs = new Map<string, NeteaseSyncJob>();
+
+const updateNeteaseSyncJob = (jobId: string, updater: (job: NeteaseSyncJob) => void) => {
+  const job = neteaseSyncJobs.get(jobId);
+
+  if (!job) {
+    return;
+  }
+
+  updater(job);
+  job.updatedAt = new Date().toISOString();
+};
+
+const serializeNeteaseSyncJob = (job: NeteaseSyncJob) => ({
+  id: job.id,
+  status: job.status,
+  phase: job.phase,
+  totalPlaylists: job.totalPlaylists,
+  processedPlaylists: job.processedPlaylists,
+  warningCount: job.warningCount,
+  warnings: job.warnings,
+  startedAt: job.startedAt,
+  updatedAt: job.updatedAt,
+  completedAt: job.completedAt,
+  persisted: job.persisted,
+  error: job.error
+});
+
+const findNeteaseSyncJobByUserId = (sourceUserId: string) => {
+  for (const job of neteaseSyncJobs.values()) {
+    if (String(job.profile.uid) !== sourceUserId) {
+      continue;
+    }
+
+    if (job.status === "completed" || job.status === "failed") {
+      continue;
+    }
+
+    return job;
+  }
+
+  return null;
+};
+
+const mapWithConcurrency = async <TInput, TOutput>(
+  items: TInput[],
+  concurrency: number,
+  mapper: (item: TInput, index: number) => Promise<TOutput>
+) => {
+  const limit = Math.max(1, concurrency);
+  const results = new Array<TOutput>(items.length);
+  let cursor = 0;
+
+  const worker = async () => {
+    while (cursor < items.length) {
+      const currentIndex = cursor;
+      cursor += 1;
+      results[currentIndex] = await mapper(items[currentIndex], currentIndex);
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()));
+
+  return results;
+};
+
+const runNeteasePlaylistSyncJob = async (
+  jobId: string,
+  cookie: string,
+  result: Awaited<ReturnType<typeof getNeteaseUserPlaylists>>
+) => {
+  try {
+    const sourceAccountId = await upsertNeteaseSourceAccount({
+      ...result.profile,
+      cookie
+    });
+
+    updateNeteaseSyncJob(jobId, (job) => {
+      job.persisted = {
+        sourceAccountId,
+        playlistCount: 0,
+        trackCount: 0
+      };
+    });
+
+    updateNeteaseSyncJob(jobId, (job) => {
+      job.status = "running";
+      job.phase = "fetching";
+    });
+
+    const syncWarnings: NeteaseSyncWarning[] = [];
+    let persistedPlaylistCount = 0;
+    let persistedTrackCount = 0;
+
+    await mapWithConcurrency(result.playlists, 6, async (playlist) => {
+      let tracks: Awaited<ReturnType<typeof getNeteasePlaylistTracks>> = [];
+
+      try {
+        tracks = await getNeteasePlaylistTracks(playlist.id, cookie);
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : `Failed to fetch NetEase playlist tracks for playlist ${playlist.id}`;
+
+        app.log.warn(
+          `NetEase playlist track sync skipped | ${formatLogContext({
+            playlistId: playlist.id,
+            playlistName: playlist.name,
+            error: message
+          })}`
+        );
+
+        syncWarnings.push({
+          playlistId: playlist.id,
+          playlistName: playlist.name,
+          error: message
+        });
+      } finally {
+        const persisted = await persistNeteasePlaylist({
+          sourceAccountId,
+          playlist: {
+            ...playlist,
+            tracks
+          }
+        });
+
+        persistedPlaylistCount += 1;
+        persistedTrackCount += persisted.trackCount;
+
+        updateNeteaseSyncJob(jobId, (job) => {
+          job.processedPlaylists += 1;
+          job.warningCount = syncWarnings.length;
+          job.warnings = [...syncWarnings];
+          job.persisted = {
+            sourceAccountId,
+            playlistCount: persistedPlaylistCount,
+            trackCount: persistedTrackCount
+          };
+        });
+      }
+    });
+
+    updateNeteaseSyncJob(jobId, (job) => {
+      job.status = "completed";
+      job.phase = "completed";
+      job.warningCount = syncWarnings.length;
+      job.warnings = [...syncWarnings];
+      job.persisted = {
+        sourceAccountId,
+        playlistCount: persistedPlaylistCount,
+        trackCount: persistedTrackCount
+      };
+      job.completedAt = new Date().toISOString();
+    });
+  } catch (error) {
+    app.log.error(
+      `NetEase playlist sync failed | ${formatLogContext({
+        jobId,
+        error: error instanceof Error ? error.message : "Failed to sync NetEase playlists"
+      })}`
+    );
+
+    updateNeteaseSyncJob(jobId, (job) => {
+      job.status = "failed";
+      job.phase = "failed";
+      job.error = error instanceof Error ? error.message : "Failed to sync NetEase playlists";
+      job.completedAt = new Date().toISOString();
+    });
   }
 };
 
@@ -127,6 +351,314 @@ app.post("/api/plans/preview", async () => {
   };
 });
 
+app.post("/api/netease/qr/start", async (_request, reply) => {
+  try {
+    const result = await createNeteaseQrLogin();
+
+    return {
+      ok: true,
+      ...result
+    };
+  } catch (error) {
+    reply.status(500);
+
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Failed to start NetEase QR login"
+    };
+  }
+});
+
+app.post("/api/netease/qr/check", async (request, reply) => {
+  const parsed = neteaseQrCheckBodySchema.safeParse(request.body);
+
+  if (!parsed.success) {
+    reply.status(400);
+
+    return {
+      ok: false,
+      error: "Invalid NetEase QR check payload",
+      issues: parsed.error.flatten()
+    };
+  }
+
+  try {
+    const result = await checkNeteaseQrLogin(parsed.data.key);
+
+    return {
+      ok: true,
+      ...result
+    };
+  } catch (error) {
+    reply.status(500);
+
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Failed to check NetEase QR login"
+    };
+  }
+});
+
+app.post("/api/netease/login/status", async (request, reply) => {
+  const parsed = neteaseCookieBodySchema.safeParse(request.body);
+
+  if (!parsed.success) {
+    reply.status(400);
+
+    return {
+      ok: false,
+      error: "Invalid NetEase login status payload",
+      issues: parsed.error.flatten()
+    };
+  }
+
+  try {
+    const profile = await getNeteaseLoginProfile(parsed.data.cookie);
+
+    return {
+      ok: true,
+      profile
+    };
+  } catch (error) {
+    reply.status(500);
+
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Failed to fetch NetEase login status"
+    };
+  }
+});
+
+app.post("/api/netease/playlists", async (request, reply) => {
+  const parsed = neteaseCookieBodySchema.safeParse(request.body);
+
+  if (!parsed.success) {
+    reply.status(400);
+
+    return {
+      ok: false,
+      error: "Invalid NetEase playlists payload",
+      issues: parsed.error.flatten()
+    };
+  }
+
+  try {
+    const result = await getNeteaseUserPlaylists(parsed.data.cookie);
+    const jobId = randomUUID();
+    const startedAt = new Date().toISOString();
+    const sessionId = await createNeteaseSession({
+      cookie: parsed.data.cookie,
+      profile: result.profile
+    });
+
+    neteaseSyncJobs.set(jobId, {
+      id: jobId,
+      status: "queued",
+      phase: "fetching",
+      profile: result.profile,
+      totalPlaylists: result.playlists.length,
+      processedPlaylists: 0,
+      warningCount: 0,
+      warnings: [],
+      startedAt,
+      updatedAt: startedAt
+    });
+
+    void runNeteasePlaylistSyncJob(jobId, parsed.data.cookie, result);
+
+    return {
+      ok: true,
+      ...result,
+      sessionId,
+      syncJob: serializeNeteaseSyncJob(neteaseSyncJobs.get(jobId)!)
+    };
+  } catch (error) {
+    reply.status(500);
+
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Failed to fetch NetEase playlists"
+    };
+  }
+});
+
+app.get("/api/netease/session/:sessionId", async (request, reply) => {
+  const params = z
+    .object({
+      sessionId: z.string().min(1)
+    })
+    .safeParse(request.params);
+
+  if (!params.success) {
+    reply.status(400);
+
+    return {
+      ok: false,
+      error: "Invalid session id"
+    };
+  }
+
+  const session = await getNeteaseSession(params.data.sessionId);
+
+  if (!session) {
+    reply.status(404);
+
+    return {
+      ok: false,
+      error: "Session not found"
+    };
+  }
+
+  try {
+    const profile = await getNeteaseLoginProfile(session.cookie);
+    const playlists = await listPersistedSourcePlaylists("netease", String(profile.uid));
+    const activeJob = findNeteaseSyncJobByUserId(String(profile.uid));
+
+    return {
+      ok: true,
+      sessionId: params.data.sessionId,
+      profile,
+      playlists: playlists.map((item) => ({
+        id: Number(item.sourcePlaylistId),
+        name: item.title,
+        coverUrl: item.coverUrl,
+        trackCount: item.trackCount,
+        playCount: 0,
+        sourcePlaylistId: item.sourcePlaylistId
+      })),
+      persisted: {
+        playlistCount: playlists.length,
+        trackCount: playlists.reduce((sum, item) => sum + item.trackCount, 0)
+      },
+      syncJob: activeJob ? serializeNeteaseSyncJob(activeJob) : null
+    };
+  } catch (error) {
+    await clearNeteaseSession(params.data.sessionId);
+    reply.status(401);
+
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Session expired"
+    };
+  }
+});
+
+app.delete("/api/netease/session/:sessionId", async (request, reply) => {
+  const params = z
+    .object({
+      sessionId: z.string().min(1)
+    })
+    .safeParse(request.params);
+
+  if (!params.success) {
+    reply.status(400);
+
+    return {
+      ok: false,
+      error: "Invalid session id"
+    };
+  }
+
+  await clearNeteaseSession(params.data.sessionId);
+
+  return {
+    ok: true
+  };
+});
+
+app.get("/api/netease/sync-jobs/:jobId", async (request, reply) => {
+  const params = z
+    .object({
+      jobId: z.string().min(1)
+    })
+    .safeParse(request.params);
+
+  if (!params.success) {
+    reply.status(400);
+
+    return {
+      ok: false,
+      error: "Invalid sync job id"
+    };
+  }
+
+  const job = neteaseSyncJobs.get(params.data.jobId);
+
+  if (!job) {
+    reply.status(404);
+
+    return {
+      ok: false,
+      error: "Sync job not found"
+    };
+  }
+
+  return {
+    ok: true,
+    job: serializeNeteaseSyncJob(job)
+  };
+});
+
+app.get("/api/library/playlists", async (_request, reply) => {
+  try {
+    const playlists = await listPersistedSourcePlaylists("netease");
+
+    return {
+      ok: true,
+      items: playlists
+    };
+  } catch (error) {
+    reply.status(500);
+
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Failed to load persisted playlists"
+    };
+  }
+});
+
+app.get("/api/library/playlists/:sourcePlaylistId/tracks", async (request, reply) => {
+  const params = z
+    .object({
+      sourcePlaylistId: z.string().min(1)
+    })
+    .safeParse(request.params);
+
+  if (!params.success) {
+    reply.status(400);
+
+    return {
+      ok: false,
+      error: "Invalid playlist id"
+    };
+  }
+
+  try {
+    const result = await listPersistedPlaylistTracks(params.data.sourcePlaylistId);
+
+    if (!result) {
+      reply.status(404);
+
+      return {
+        ok: false,
+        error: "Playlist not found"
+      };
+    }
+
+    return {
+      ok: true,
+      ...result
+    };
+  } catch (error) {
+    reply.status(500);
+
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Failed to load playlist tracks"
+    };
+  }
+});
+
 const start = async () => {
   try {
     await app.register(cors, {
@@ -194,6 +726,7 @@ const start = async () => {
 };
 
 app.addHook("onClose", async () => {
+  await closeSessionStore();
   await closeDatabase();
 });
 

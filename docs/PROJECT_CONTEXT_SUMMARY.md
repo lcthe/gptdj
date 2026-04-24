@@ -2,225 +2,323 @@
 
 ## 1. Project Positioning
 
-`GPTDJ` is an AI music radio product prototype. The current direction is:
+`GPTDJ` is no longer just a visual mock. It is now an early end-to-end prototype with:
 
-- Web-first, with PWA capability
-- A conversational AI DJ experience
-- Scene-driven music playback planning, such as study, work, late night, and mood reset
-- A visual style closer to an "AI radio control console" than a generic dashboard
+- a Next.js web frontend
+- a Fastify backend
+- PostgreSQL persistence
+- Redis-backed or in-memory NetEase session persistence
+- NetEase QR login and playlist import flow
+- an AI chat entry point
+- a working demo audio player based on `wavesurfer.js`
 
-The project's core product idea is:
+The current product direction remains:
 
-- Import or read playlist metadata from external music platforms
-- Let users talk to an AI DJ
-- Use the conversation plus scene context to generate or adjust a playback plan
-- Present the experience as a 24-hour online AI radio station
+- web-first, PWA-capable
+- AI DJ conversation plus music control
+- playlist import from external music platforms
+- a visual language closer to an "AI radio control console" than a generic dashboard
 
-This repository is currently a product scaffold plus an early frontend visual prototype, not a fully connected music service.
+The current reality is:
+
+- playlist metadata import is partially connected
+- chat is connected to the backend
+- the homepage is interactive
+- real music playback source and robust playlist sync are still incomplete
 
 ## 2. Current Repository Structure
 
 ```text
 gptdj/
 ├── apps/
-│   ├── web/        # Next.js frontend, current UI prototype and PWA shell
-│   └── server/     # Fastify backend, current mock API layer
-├── docs/           # Product and engineering documentation
+│   ├── web/        # Next.js frontend, homepage, PWA shell, audio proxy route
+│   └── server/     # Fastify backend, chat API, NetEase integration, migrations
+├── docs/
 ├── package.json
 └── pnpm-workspace.yaml
 ```
+
+Important current files:
+
+- `apps/web/app/page.tsx`
+- `apps/web/app/globals.css`
+- `apps/web/app/api/audio/route.ts`
+- `apps/server/src/index.ts`
+- `apps/server/src/netease.ts`
+- `apps/server/src/music-source-store.ts`
+- `apps/server/src/session-store.ts`
+- `apps/server/src/migrate.ts`
+- `apps/server/sql/migrations/0001_initial_schema.sql`
 
 ## 3. Stack and Technical Choices
 
 ### Monorepo
 
 - Package manager: `pnpm`
-- Workspace file: `pnpm-workspace.yaml`
-- Root scripts:
-  - `pnpm dev:web`
-  - `pnpm dev:server`
-  - `pnpm build`
-  - `pnpm lint`
-  - `pnpm typecheck`
+- Workspace: `pnpm-workspace.yaml`
 
 ### Frontend
 
-- Framework: `Next.js 15`
-- UI: `React 18`
-- Language: `TypeScript`
-- Styling: `Tailwind CSS`
-- App style: App Router structure
-- Goal: PWA-style installable web app
+- `Next.js 15`
+- `React 18`
+- `TypeScript`
+- `Tailwind CSS`
+- App Router
+- PWA shell already wired
+- demo player now uses `wavesurfer.js`
 
 ### Backend
 
-- Framework: `Fastify`
-- Language: `TypeScript`
-- Validation direction: `Zod` is part of the intended stack, though not yet heavily used in current APIs
+- `Fastify`
+- `TypeScript`
+- `Zod` for request/body validation and NetEase response validation
+- `pg` / PostgreSQL
+- `redis` for session persistence fallbacking to in-memory when unavailable
 
-### Planned Infrastructure
+### Current Model Provider Direction
 
-- Redis: cache / session / queue state
-- PostgreSQL: persistent business data
-- WebSocket: realtime playback state and AI DJ events
-- LLM provider target: Alibaba DashScope / Qwen
+The original docs mentioned Qwen / DashScope as a likely direction. The actual current local configuration has already shifted toward a DeepSeek-compatible setup in backend env/config. Treat the backend env files as the current source of truth rather than the old product docs.
 
 ## 4. What Has Already Been Done
 
-### 4.1 Repository Initialization
+### 4.1 Git / Repo Status
 
-The repo has already been:
+The repository has already been:
 
-- Initialized as a Git repository
-- Committed locally
-- Pushed to remote via SSH
+- initialized
+- committed locally
+- pushed to remote
 
-Remote direction has already been established, so the project is no longer just a local draft.
+There are also uncommitted local changes in progress right now, including:
 
-### 4.2 Documentation Baseline
+- backend NetEase integration files
+- SQL migration support
+- frontend player and mobile layout updates
 
-These files already exist and describe the initial product direction:
+Do not assume the working tree is clean.
 
-- `docs/product-brief.md`
-- `docs/architecture.md`
-- `docs/roadmap.md`
-- `docs/data-model.md`
-- `README.md`
+### 4.2 Frontend Homepage State
 
-These are useful for product intent, but they are still higher-level. This file is meant to be the practical handoff summary.
+The homepage in `apps/web/app/page.tsx` is now an interactive console-style page instead of a static hero mock.
 
-### 4.3 Frontend Prototype
+It currently includes:
 
-The homepage has already been redesigned into an AI radio control console style.
+- player section on top
+- chat section below
+- right sidebar for NetEase and supporting panels on desktop
+- mobile layout adjusted toward a vertically stacked radio-console style
+- language toggle
+- theme toggle
 
-Main file:
+The chat UI already supports:
 
-- `apps/web/app/page.tsx`
+- AI messages on the left
+- user messages on the right
+- avatar, display name, and timestamp per message
+- scrollable history
 
-What the current homepage includes:
+The mobile direction has been intentionally changed so the chat area does not occupy too much space:
 
-- A hero section with radio-station feeling
-- "Now Playing" area
-- Playback control buttons
-- AI DJ conversation panel
-- Scene selection cards
-- Queue panel
-- A stronger atmospheric visual design instead of a plain dashboard
+- chat history is scrollable
+- composer stays compact
+- player and queue are visually prioritized
 
-Important implementation note:
+### 4.3 Player State
 
-- The current page is mostly static mock data
-- It demonstrates information architecture and visual direction
-- It is not yet wired to real backend state or music playback
+The player has been reworked recently.
 
-### 4.4 Visual / Brand Assets
+Current status:
 
-The app icon assets have already been created with the `GJ` text mark.
+- native hand-written `<audio>` logic has been replaced with `wavesurfer.js`
+- waveform rendering and seeking are active
+- current track selection from queue works
+- previous / play-pause / next controls work
+- queue items can be clicked to switch tracks
 
-Current icon files:
+Important implementation details:
 
-- `apps/web/public/icons/icon.svg`
-- `apps/web/public/icons/icon-192.png`
-- `apps/web/public/icons/icon-512.png`
-- `apps/web/public/icons/icon-maskable-512.png`
-- `apps/web/public/icons/apple-touch-icon.png`
+- current audio data is still demo audio, not real imported NetEase playable media
+- demo audio is proxied through `apps/web/app/api/audio/route.ts`
+- the proxy was added because direct `wavesurfer.load(...)` against external demo MP3 URLs caused fetch failures
+- the frontend now catches player load failures and shows UI error text instead of throwing a runtime error
 
-### 4.5 PWA Foundation
+Current limitation:
 
-The project has moved beyond only having a manifest.
+- this is still a demo playback path
+- imported NetEase tracks are not yet mapped to stable playable URLs
 
-Current PWA-related files:
+### 4.4 NetEase Login and Playlist Import
 
-- `apps/web/app/layout.tsx`
-- `apps/web/components/service-worker-register.tsx`
-- `apps/web/public/manifest.webmanifest`
-- `apps/web/public/sw.js`
-- `apps/web/public/offline.html`
+This is the biggest area that has moved forward compared to the older summary.
 
-What is already implemented:
+The backend now supports:
 
-- PWA metadata in layout
-- Manifest registration
-- App icons wired into metadata
-- Apple web app metadata
-- Frontend service worker registration
-- Basic offline shell / offline page fallback
-- Basic asset caching strategy in the service worker
+- QR login start
+- QR login polling/check
+- login profile lookup
+- playlist list fetch
+- playlist track fetch
+- session creation / lookup / deletion
+- async sync job polling
+- persistence of source accounts, playlists, and tracks into PostgreSQL
 
-This means the project now supports the basic installable-web-app direction.
-
-### 4.6 Backend Scaffold
-
-The backend service already has a minimal runnable structure.
-
-Current backend capabilities include:
-
-- `GET /health`
-- `GET /api/scenes`
-- `POST /api/plans/preview`
-
-Main file:
+Relevant backend files:
 
 - `apps/server/src/index.ts`
+- `apps/server/src/netease.ts`
+- `apps/server/src/music-source-store.ts`
+- `apps/server/src/session-store.ts`
 
-Current status of backend:
+The frontend now supports:
 
-- Good as a mock orchestration layer
-- Not yet connected to database, Redis, or external music platforms
-- Not yet connected to an actual LLM provider
+- click-to-start QR login
+- showing QR only after user action
+- polling authorization state
+- remembering session via browser cookie
+- restoring session after refresh
+- logout button
+- playlist list display
+- persisted track list display for selected playlist
+
+Important behavior detail:
+
+- QR is intentionally hidden until the user clicks connect
+- after authorization, the frontend transitions to sync states instead of keeping the QR visible
+
+### 4.5 Database and Migrations
+
+The project is no longer "not yet connected to database".
+
+Current state:
+
+- PostgreSQL is wired into the backend
+- schema name is configurable
+- migration runner exists
+- migration SQL folder exists
+
+Relevant files:
+
+- `apps/server/src/db.ts`
+- `apps/server/src/migrate.ts`
+- `apps/server/sql/migrations/0001_initial_schema.sql`
+
+Current schema includes:
+
+- `app_users`
+- `music_source_accounts`
+- `source_playlists`
+- `tracks`
+- `source_playlist_tracks`
+- `playback_plans`
+- `radio_sessions`
+- `schema_migrations`
+
+Practical meaning:
+
+- NetEase source account data is persisted into `music_source_accounts`
+- imported playlists are persisted into `source_playlists`
+- imported songs are persisted into `tracks`
+- playlist-song relationships are persisted into `source_playlist_tracks`
+
+### 4.6 Session Persistence
+
+NetEase login no longer depends only on temporary frontend state.
+
+Current session model:
+
+- frontend stores a session id in browser cookie: `gptdj_netease_session`
+- backend stores session payload in Redis when available
+- backend falls back to in-memory session storage when Redis is unavailable
+- logout clears both browser cookie and backend session
+
+Relevant file:
+
+- `apps/server/src/session-store.ts`
+
+### 4.7 Chat Flow
+
+Chat is no longer just visual filler.
+
+Current chat flow:
+
+- frontend sends conversation history to `POST /api/chat`
+- backend validates request with Zod
+- backend returns assistant reply
+
+This is still a lightweight integration layer, but it is already a real request/response loop.
+
+### 4.8 PWA Foundation
+
+The PWA foundation still exists and remains relevant:
+
+- manifest
+- service worker
+- installable shell
+- offline fallback page
+
+This area was not the main focus of recent work, but it remains present.
 
 ## 5. How the Current Implementation Works
 
 ### 5.1 Frontend Runtime Model
 
-Current frontend behavior is primarily:
+The frontend is now a hybrid of:
 
-- Static rendering of a styled product concept
-- Local service worker registration after client load
-- Metadata-based PWA install support
+- local UI state
+- backend-driven chat state
+- backend-driven NetEase session and playlist state
+- demo audio playback state in-browser
 
-There is not yet:
+It is no longer accurate to describe the homepage as "mostly static mock data".
 
-- Real authentication
-- Real audio playback pipeline
-- Real queue persistence
-- Real chat submission workflow
-- Real install CTA logic
-- Real server data fetching on the homepage
+More accurate description:
 
-### 5.2 Service Worker Behavior
+- chat is real
+- NetEase auth/session flow is real
+- playlist metadata import flow is real
+- playback source is still demo/mock
 
-Current service worker logic is intentionally simple:
+### 5.2 Backend Runtime Model
 
-- Cache core shell resources during install
-- Clear old caches during activate
-- For navigation requests:
-  - try network first
-  - fall back to cached page or offline page
-- For asset requests:
-  - return cache first when available
-  - otherwise fetch and cache
+The Fastify backend is now doing real orchestration work.
 
-This is enough for a prototype, but it is not yet production-grade offline architecture.
+It currently handles:
 
-### 5.3 Backend Runtime Model
+- health checks
+- chat requests
+- NetEase QR auth lifecycle
+- NetEase session lifecycle
+- playlist import
+- playlist-track import
+- sync job polling
+- library playlist-track lookup
 
-Current backend is a lightweight mock API server using Fastify.
+It is still missing:
 
-Its role right now is:
+- robust job queue / worker separation
+- stable retry and deadlock handling
+- real user account binding across first-party app users
+- real playback-source orchestration
+- websocket realtime state
 
-- Prove the monorepo split is sensible
-- Provide placeholder endpoints for scenes and plan preview
-- Give the frontend a future integration target
+### 5.3 NetEase Sync Model
 
-It is currently missing the domain layer that a real product would need:
+The current sync model is:
 
-- playlist import service
-- recommendation / planning service
-- user accounts
-- source adapters
-- playback state management
-- job / queue processing
+1. frontend obtains QR
+2. frontend polls backend for auth result
+3. backend receives NetEase cookie
+4. backend loads profile and playlists
+5. backend creates a sync job
+6. backend persists source account, playlists, and tracks
+7. frontend polls sync job status
+8. frontend reads persisted playlist tracks from backend
+
+Important nuance:
+
+- track fetch failures do not stop the whole sync
+- the backend records warnings per playlist
+- the frontend has been adjusted so partial failures should not be surfaced in an overly noisy way
 
 ## 6. Commands and Local Development
 
@@ -228,211 +326,211 @@ Repository root:
 
 - `/Volumes/GM7/code/gptdj`
 
-Typical setup:
+Typical commands:
 
-1. Install dependencies with `pnpm install`
-2. Create env files:
-   - copy `apps/web/.env.example` to `apps/web/.env.local`
-   - copy `apps/server/.env.example` to `apps/server/.env`
-3. Start frontend with `pnpm dev:web`
-4. Start backend with `pnpm dev:server`
+1. `pnpm install`
+2. `pnpm dev:web`
+3. `pnpm dev:server`
 
-Known local URLs used during development:
+Useful checks:
 
-- Frontend: `http://localhost:3000`
-- Backend health: `http://127.0.0.1:4000/health`
+- `pnpm --filter @gptdj/web typecheck`
+- `pnpm --filter @gptdj/server typecheck` if/when added
+- `pnpm --filter @gptdj/web build`
 
-Recent verification that has already been completed:
+Migration commands:
 
-- frontend can run locally
-- backend can run locally
-- `pnpm --filter @gptdj/web typecheck` passed
-- `pnpm --filter @gptdj/web build` passed
+- `pnpm --filter @gptdj/server exec tsx src/migrate.ts status`
+- `pnpm --filter @gptdj/server exec tsx src/migrate.ts up`
+
+Typical local URLs:
+
+- frontend: `http://localhost:3000`
+- backend: `http://127.0.0.1:4000`
 
 ## 7. Important Decisions and Constraints
 
-### 7.1 Product Risk
+### 7.1 Metadata Source vs Playback Source
 
-The biggest risk is not the homepage or the AI chat box.
+This is still the most important architectural boundary.
 
-The real risk is:
+The current project can import NetEase metadata, but playable audio is not yet solved through the same source pipeline.
 
-- obtaining stable playlist data
-- obtaining legal / reliable playable audio sources
-- separating playlist source from playback source cleanly
+Keep these layers separate:
 
-Any future architecture should keep these concerns decoupled:
-
-- metadata import
-- recommendation / planning
-- playback source
+- source metadata import
+- user library sync
+- AI planning
+- playback media sourcing
 - queue orchestration
 
-### 7.2 Web-First Direction
+### 7.2 Visual Direction
 
-The current direction favors:
+The design direction is now clearer than before:
 
-- a web app first
-- PWA as the first distribution form
+- dark radio-console atmosphere
+- dense but structured control-panel UI
+- not a SaaS dashboard
+- mobile should be vertically stacked, closer to a handheld radio-console
 
-Reasoning:
+Recent player/mobile changes were specifically made to preserve this identity.
 
-- faster iteration
-- easier sharing and testing
-- lower delivery overhead than native apps
-- enough for an installable "AI radio" experience in early stages
+### 7.3 State Persistence Direction
 
-Native app work should only happen later if:
+The project has already moved toward persistence:
 
-- playback constraints demand it
-- notifications / background abilities require it
-- mobile retention proves worth the extra cost
+- DB-backed library data
+- Redis/in-memory-backed sessions
+- browser cookie for session restore
 
-### 7.3 Design Direction
+The next persistence layer should likely include:
 
-The visual language should stay:
-
-- atmospheric
-- bold
-- console-like
-- music-product oriented
-- not a generic admin dashboard
-
-Any future UI changes should preserve this identity unless there is a strong product reason to shift.
+- first-party app user identity
+- saved playback plans
+- saved chat/radio sessions
 
 ## 8. Known Issues / Open Questions
 
-### 8.1 Hydration Warning Report
+### 8.1 NetEase Playlist Track Sync Is Not Fully Stable
 
-A hydration mismatch warning was reported earlier in the browser, with content resembling:
+This is the biggest known backend issue right now.
+
+Observed problems already encountered:
+
+- some playlist-track payloads returned `code=200` but failed schema validation
+- some fields such as artist or album name can be null/missing in real payloads
+- some playlists were skipped with warnings rather than fully imported
+- a database deadlock was observed during playlist sync
+
+Example class of failure already seen:
+
+- `validation=invalid-shape`
+- `deadlock detected`
+
+Interpretation:
+
+- integration exists
+- edge cases are real
+- sync robustness still needs dedicated work
+
+### 8.2 Frontend "Authorized, syncing playlists..." Could Stall
+
+This behavior was reported earlier because:
+
+- backend sync warnings/failures were not being surfaced cleanly
+- the frontend could remain in a syncing state while import issues were happening
+
+This has been improved, but the sync flow should still be treated as an active debugging area rather than a solved subsystem.
+
+### 8.3 Player Is Still Demo-Backed
+
+The player looks much better than before and is more stable than the custom `<audio>` version, but:
+
+- it still uses demo audio
+- it still depends on a web proxy route for sample audio
+- it is not yet wired to imported library tracks
+
+### 8.4 Hydration Warning
+
+A hydration mismatch warning was reported earlier with content like:
 
 - `data-demoway-document-id=...`
 
-Assessment at that time:
-
-- likely caused by a browser extension injecting DOM attributes before React hydration
-- not clearly caused by project code itself
-
-Suggested validation path if the issue appears again:
-
-- retry in an incognito window
-- disable browser extensions
-- compare behavior in a clean browser profile
-
-This issue was not fixed in code because it did not appear to be an actual app-side SSR mismatch.
-
-### 8.2 PWA Is Foundational, Not Complete
-
-Current PWA support is enough to demonstrate direction, but still incomplete for a polished product.
-
-Missing or incomplete areas:
-
-- install prompt UI
-- better offline state UX
-- smarter cache invalidation/versioning
-- background sync strategy
-- persistent local data model
-- media/session integration
+That issue still appears most likely to be browser-extension related rather than app-side SSR logic. No strong evidence currently suggests a real app-side hydration bug was the root cause.
 
 ## 9. Recommended Next Work
 
-### 9.1 Short-Term Priorities
+### 9.1 Highest-Value Near-Term Work
 
-These are the most practical next steps:
+1. Stabilize NetEase playlist-track sync
+2. Fix deadlock behavior during sync persistence
+3. Relax or normalize NetEase track payload parsing for null/missing fields
+4. Connect imported tracks to a real playback-source strategy
+5. Decide whether the player should keep demo audio as fallback when real media is unavailable
 
-1. Connect homepage mock data to the backend mock API
-2. Add a visible "Install App" entry point for the PWA
-3. Add client state for chat input, current queue, and selected scene
-4. Create a real plan-generation flow from frontend to backend
-5. Add a basic audio player abstraction, even if initially backed by demo audio
+### 9.2 Frontend Priorities
 
-### 9.2 Product Core Priorities
+1. Continue polishing mobile layout against the radio-console reference direction
+2. Refine player control proportions and waveform presentation
+3. Improve queue-to-player relationship once real tracks can play
+4. Keep chat area scrollable/compact on small screens
 
-Once the shell is stable, the real product work should focus on:
+### 9.3 Backend Priorities
 
-1. Playlist import architecture
-2. Music-source adapter design
-3. Conversational planning prompt design
-4. Queue generation and transition rules
-5. User/session persistence
-
-### 9.3 Engineering Priorities
-
-Recommended engineering tasks:
-
-1. Add shared types package for frontend/backend contracts
-2. Add Zod-backed request/response schemas
-3. Introduce structured env validation on both apps
-4. Add linting completeness if not fully wired yet
-5. Add basic tests for server endpoints and UI smoke paths
-6. Add API client utilities in the web app
-7. Add state management strategy for player/session/chat
+1. Add better sync retry / transaction strategy
+2. Reduce deadlock risk in playlist persistence
+3. Add structured job persistence instead of in-memory sync jobs only
+4. Tighten env validation and operational logging
+5. Add tests around NetEase response normalization and persistence logic
 
 ## 10. Suggested Future Architecture Direction
 
-One practical path forward is:
+### Phase 1: Stabilize Current Prototype
 
-### Phase 1: Interactive Prototype
+- keep current Next.js + Fastify split
+- keep current console-style homepage
+- harden NetEase sync and persistence
+- keep demo player working reliably
 
-- keep current Next.js frontend
-- keep Fastify backend
-- connect scenes and plan preview for real
-- add install UX
-- add local playback mock
+### Phase 2: Real Playback Bridge
 
-### Phase 2: AI DJ MVP
+- define playback source abstraction
+- map imported metadata to playable sources
+- support unavailable/unplayable track states cleanly
 
-- connect one LLM provider
-- build prompt templates for scene-based planning
-- persist plans and session state
-- add queue editing and chat-driven re-planning
+### Phase 3: AI DJ Product Layer
 
-### Phase 3: Music Source Integration
-
-- add playlist metadata import adapters
-- separate metadata layer from playable media layer
-- handle account/source constraints explicitly
+- deepen LLM prompting
+- persist plans and conversation context
+- add queue editing and re-planning
 
 ### Phase 4: Realtime Radio Experience
 
-- add WebSocket updates
-- push queue changes live
-- sync AI DJ narrative, now playing, and listener actions
+- websocket/live session state
+- collaborative or listener-synced playback context
+- live AI DJ status updates
 
 ## 11. Files a New AI Should Read First
 
-If a new AI agent needs to get productive quickly, read these first:
+If a new AI agent needs to continue the work quickly, read in this order:
 
 1. `README.md`
 2. `docs/PROJECT_CONTEXT_SUMMARY.md`
-3. `docs/product-brief.md`
-4. `docs/architecture.md`
-5. `apps/web/app/page.tsx`
-6. `apps/web/app/layout.tsx`
-7. `apps/web/components/service-worker-register.tsx`
-8. `apps/web/public/manifest.webmanifest`
-9. `apps/web/public/sw.js`
-10. `apps/server/src/index.ts`
+3. `apps/server/src/index.ts`
+4. `apps/server/src/netease.ts`
+5. `apps/server/src/music-source-store.ts`
+6. `apps/server/src/session-store.ts`
+7. `apps/server/sql/migrations/0001_initial_schema.sql`
+8. `apps/web/app/page.tsx`
+9. `apps/web/app/globals.css`
+10. `apps/web/app/api/audio/route.ts`
 
 ## 12. Current Bottom Line
 
-The project is currently in a good "direction-setting prototype" phase.
+`GPTDJ` is now best described as an early full-stack prototype rather than a pure UI scaffold.
 
 It already has:
 
-- a clear product concept
-- a monorepo structure
+- a clear product identity
 - a strong homepage visual direction
-- a basic backend scaffold
-- initial PWA capability
+- backend chat integration
+- NetEase QR login
+- session restore and logout
+- DB-backed playlist and track persistence
+- migration support
+- a working demo player based on `wavesurfer.js`
+- mobile layout direction aligned with the radio-console idea
 
-It does not yet have:
+It still does not have:
 
-- real music platform integration
-- real playback orchestration
-- real AI conversation workflow
-- persistence
-- authentication
-- production-grade offline or realtime behavior
+- a stable real-world NetEase sync pipeline
+- a solved playback-source strategy
+- first-party user/account model fully wired through
+- robust background job infrastructure
+- realtime radio session orchestration
 
-The best continuation strategy is to treat the current repo as a strong product shell and begin wiring the first real interaction loop end to end.
+The right continuation strategy is:
+
+- treat the current repo as a real integration prototype
+- stabilize import and persistence first
+- keep the player usable with demo audio while designing the real playback bridge

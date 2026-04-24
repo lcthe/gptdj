@@ -9,6 +9,8 @@ const pool = new Pool({
   options: `-c search_path=${searchPath}`
 });
 
+export const getPool = () => pool;
+
 export type DatabaseHealth = {
   ok: boolean;
   database: string;
