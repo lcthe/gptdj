@@ -525,6 +525,28 @@ const getPlayerAudioUrl = (audioUrl: string) => {
   return `${audioProxyPath}?url=${encodeURIComponent(audioUrl)}`;
 };
 
+const formatClockTime = (date: Date) => {
+  return new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false
+  }).format(date);
+};
+
+const formatClockWeekday = (date: Date, language: Language) => {
+  return new Intl.DateTimeFormat(language === "zh" ? "zh-CN" : "en-US", {
+    weekday: "long"
+  }).format(date);
+};
+
+const formatClockDate = (date: Date, language: Language) => {
+  return new Intl.DateTimeFormat(language === "zh" ? "zh-CN" : "en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric"
+  }).format(date);
+};
+
 export default function HomePage() {
   const waveformRef = useRef<HTMLDivElement>(null);
   const chatStageRef = useRef<HTMLDivElement>(null);
@@ -539,7 +561,6 @@ export default function HomePage() {
   const [chatError, setChatError] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [chatStarted, setChatStarted] = useState(false);
-  const [chatStageHeight, setChatStageHeight] = useState<number | null>(null);
   const [neteaseKey, setNeteaseKey] = useState("");
   const [neteaseQrImage, setNeteaseQrImage] = useState("");
   const [neteaseStatus, setNeteaseStatus] = useState("");
@@ -578,6 +599,7 @@ export default function HomePage() {
   const [trackDurationSeconds, setTrackDurationSeconds] = useState(0);
   const [playerError, setPlayerError] = useState("");
   const [volume, setVolume] = useState(0.72);
+  const [clockNow, setClockNow] = useState(() => new Date());
 
   useEffect(() => {
     const savedLanguage = window.localStorage.getItem(storageKeys.language) as Language | null;
@@ -612,6 +634,16 @@ export default function HomePage() {
   }, [chatStarted, language, theme]);
 
   useEffect(() => {
+    const timer = window.setInterval(() => {
+      setClockNow(new Date());
+    }, 1000);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
     const stage = chatStageRef.current;
 
     if (!stage) {
@@ -626,40 +658,6 @@ export default function HomePage() {
       window.cancelAnimationFrame(frame);
     };
   }, [chatMessages.length, chatError, isSending]);
-
-  useEffect(() => {
-    const stage = chatStageRef.current;
-
-    if (!stage) {
-      return;
-    }
-
-    const measureStageHeight = () => {
-      const items = Array.from(stage.children) as HTMLElement[];
-      const visibleItems = items.slice(-2);
-      const styles = window.getComputedStyle(stage);
-      const gap = Number.parseFloat(styles.rowGap || styles.gap || "0") || 0;
-      const paddingTop = Number.parseFloat(styles.paddingTop || "0") || 0;
-      const paddingBottom = Number.parseFloat(styles.paddingBottom || "0") || 0;
-      const contentHeight =
-        visibleItems.reduce((total, item) => total + item.offsetHeight, 0) +
-        gap * Math.max(0, visibleItems.length - 1) +
-        paddingTop +
-        paddingBottom;
-
-      if (contentHeight > 0) {
-        setChatStageHeight(Math.min(Math.max(Math.ceil(contentHeight), 180), 420));
-      }
-    };
-
-    const frame = window.requestAnimationFrame(measureStageHeight);
-    window.addEventListener("resize", measureStageHeight);
-
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.removeEventListener("resize", measureStageHeight);
-    };
-  }, [chatMessages, chatError, isSending]);
 
   const text = copy[language];
   const queue = playerQueue;
@@ -1435,13 +1433,10 @@ export default function HomePage() {
       <div className="relative mx-auto flex min-h-screen w-full max-w-[1320px] flex-col px-4 py-4 sm:px-6 lg:px-8">
         <section className="radio-shell flex min-h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-[32px] border shadow-[0_20px_80px_rgba(0,0,0,0.18)]">
           <header className="theme-divider px-4 py-4 sm:px-6 lg:px-8">
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-              <div className="flex items-center gap-4">
-                <div className="theme-brand-ring flex h-12 w-12 items-center justify-center rounded-full border shadow-[0_0_20px_rgba(111,255,199,0.18)]">
-                  <span className="font-mono text-sm text-glow">GJ</span>
-                </div>
+            <div className="gptdj-header-bar flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="gptdj-header-brand flex items-center gap-4">
                 <div>
-                  <div className="flex items-center gap-3">
+                  <div className="gptdj-header-title flex items-center gap-3">
                     <h1 className="font-display text-3xl tracking-[0.12em] sm:text-4xl">{text.title}</h1>
                     <span className="theme-chip rounded-full px-3 py-1 text-[10px] uppercase tracking-[0.35em]">
                       {text.online}
@@ -1450,7 +1445,7 @@ export default function HomePage() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="gptdj-header-controls flex flex-wrap items-center gap-3">
                 <div className="theme-switch flex items-center gap-2 rounded-full border px-2 py-2">
                   <button
                     className={`theme-toggle-btn rounded-full px-4 py-2 text-xs uppercase tracking-[0.18em] ${language === "zh" ? "theme-toggle-btn-active" : ""}`}
@@ -1557,6 +1552,16 @@ export default function HomePage() {
                   <div className="gptdj-player-main">
                     <div className="gptdj-player-content">
                       <div className="gptdj-player-topbar">
+                        <div className="gptdj-player-clock">
+                          <div className="gptdj-player-clock-time">{formatClockTime(clockNow)}</div>
+                          <p className="gptdj-player-clock-weekday">{formatClockWeekday(clockNow, language)}</p>
+                          <p className="gptdj-player-clock-date">{formatClockDate(clockNow, language)}</p>
+                          <div className="gptdj-player-clock-status">
+                            <span className="gptdj-player-clock-dot" />
+                            <span>{language === "zh" ? "在线" : "On Air"}</span>
+                          </div>
+                        </div>
+
                         <div className="min-w-0 gptdj-player-meta">
                           <div className="gptdj-player-topline">
                             <span className="gptdj-player-chip">{isPlaying ? text.queueStateLive : text.nowPlaying}</span>
@@ -1656,52 +1661,61 @@ export default function HomePage() {
 
               <section className="chat-zone flex min-h-0 flex-1 flex-col px-4 py-5 sm:px-6 lg:px-8">
                 <div className="gptdj-chat-panel flex min-h-0 flex-1 flex-col">
+                  {chatMessages.length > 2 ? (
+                    <div className="gptdj-chat-history-hint">
+                      <span className="gptdj-chat-history-line" />
+                      <span>{language === "zh" ? "向上滑动查看更早消息" : "Scroll up to view earlier messages"}</span>
+                      <span className="gptdj-chat-history-line" />
+                    </div>
+                  ) : null}
+
                   <div
                     className="gptdj-chat-stage"
                     ref={chatStageRef}
-                    style={chatStageHeight ? { height: `${chatStageHeight}px` } : undefined}
                   >
-                    {chatMessages.map((item) => (
-                      <article key={item.id} className={`gptdj-chat-row ${item.role === "user" ? "gptdj-chat-row-user" : ""}`}>
-                        <div className={`gptdj-chat-avatar ${item.role === "user" ? "gptdj-chat-avatar-user" : ""}`}>
-                          {item.avatar}
-                        </div>
-                        <div className="gptdj-chat-bubble-wrap">
-                          <div className={`gptdj-chat-meta ${item.role === "user" ? "gptdj-chat-meta-user" : ""}`}>
-                            <span className="gptdj-chat-name">{item.meta}</span>
-                            <span className="gptdj-chat-time">{item.time}</span>
+                    <div className="gptdj-chat-stage-inner">
+                      {chatMessages.map((item) => (
+                        <article key={item.id} className={`gptdj-chat-row ${item.role === "user" ? "gptdj-chat-row-user" : ""}`}>
+                          <div className={`gptdj-chat-avatar ${item.role === "user" ? "gptdj-chat-avatar-user" : ""}`}>
+                            {item.avatar}
                           </div>
-                          <div
-                            className={`gptdj-chat-bubble ${
-                              item.role === "assistant" ? "gptdj-chat-bubble-assistant" : "gptdj-chat-bubble-user"
-                            }`}
-                          >
-                            {item.body}
+                          <div className="gptdj-chat-bubble-wrap">
+                            <div className={`gptdj-chat-meta ${item.role === "user" ? "gptdj-chat-meta-user" : ""}`}>
+                              <span className="gptdj-chat-name">{item.meta}</span>
+                              <span className="gptdj-chat-time">{item.time}</span>
+                            </div>
+                            <div
+                              className={`gptdj-chat-bubble ${
+                                item.role === "assistant" ? "gptdj-chat-bubble-assistant" : "gptdj-chat-bubble-user"
+                              }`}
+                            >
+                              {item.body}
+                            </div>
                           </div>
-                        </div>
-                      </article>
-                    ))}
+                        </article>
+                      ))}
 
-                    {isSending ? (
-                      <article className="gptdj-chat-row">
-                        <div className="gptdj-chat-avatar">{sendingMessage.avatar}</div>
-                        <div className="gptdj-chat-bubble-wrap">
-                          <div className="gptdj-chat-meta">
-                            <span className="gptdj-chat-name">{sendingMessage.meta}</span>
-                            <span className="gptdj-chat-time">{sendingMessage.time}</span>
+                      {isSending ? (
+                        <article className="gptdj-chat-row">
+                          <div className="gptdj-chat-avatar">{sendingMessage.avatar}</div>
+                          <div className="gptdj-chat-bubble-wrap">
+                            <div className="gptdj-chat-meta">
+                              <span className="gptdj-chat-name">{sendingMessage.meta}</span>
+                              <span className="gptdj-chat-time">{sendingMessage.time}</span>
+                            </div>
+                            <div className="gptdj-chat-bubble gptdj-chat-bubble-assistant">
+                              {sendingMessage.body}
+                            </div>
                           </div>
-                          <div className="gptdj-chat-bubble gptdj-chat-bubble-assistant">
-                            {sendingMessage.body}
-                          </div>
-                        </div>
-                      </article>
-                    ) : null}
+                        </article>
+                      ) : null}
 
-                    {chatError ? (
-                      <article className="chat-error-card">
-                        <p className="text-sm leading-7 text-[#ffd7d3]">{chatError}</p>
-                      </article>
-                    ) : null}
+                      {chatError ? (
+                        <article className="chat-error-card">
+                          <p className="text-sm leading-7 text-[#ffd7d3]">{chatError}</p>
+                        </article>
+                      ) : null}
+                    </div>
                   </div>
 
                   <form className="gptdj-chat-composer" onSubmit={submitChat}>

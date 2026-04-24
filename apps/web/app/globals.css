@@ -29,27 +29,27 @@
 
 html[data-theme="day"] {
   color-scheme: light;
-  --bg-base: #f3efe4;
-  --bg-grad-top: rgba(255, 209, 102, 0.28);
-  --bg-grad-right: rgba(123, 162, 255, 0.2);
-  --bg-grad-left: rgba(255, 159, 130, 0.18);
-  --shell-bg: rgba(252, 248, 240, 0.88);
-  --shell-border: rgba(38, 49, 62, 0.12);
-  --panel-bg: rgba(255, 255, 255, 0.66);
-  --panel-soft-bg: rgba(255, 255, 255, 0.78);
-  --panel-accent-bg: rgba(255, 188, 150, 0.22);
-  --panel-strong-bg: rgba(255, 255, 255, 0.52);
-  --text-primary: #17212b;
-  --text-secondary: rgba(23, 33, 43, 0.76);
-  --text-subtle: rgba(23, 33, 43, 0.52);
-  --text-muted: rgba(23, 33, 43, 0.62);
-  --switch-bg: rgba(255, 255, 255, 0.72);
-  --button-bg: rgba(255, 255, 255, 0.72);
-  --button-border: rgba(38, 49, 62, 0.14);
-  --input-bg: rgba(255, 255, 255, 0.88);
-  --input-border: rgba(38, 49, 62, 0.14);
-  --progress-track: rgba(23, 33, 43, 0.1);
-  --dot-opacity: 0.12;
+  --bg-base: #e9e0cf;
+  --bg-grad-top: rgba(255, 209, 102, 0.18);
+  --bg-grad-right: rgba(123, 162, 255, 0.1);
+  --bg-grad-left: rgba(255, 159, 130, 0.1);
+  --shell-bg: rgba(243, 235, 222, 0.92);
+  --shell-border: rgba(58, 54, 48, 0.18);
+  --panel-bg: rgba(255, 250, 242, 0.72);
+  --panel-soft-bg: rgba(250, 244, 235, 0.88);
+  --panel-accent-bg: rgba(255, 188, 150, 0.16);
+  --panel-strong-bg: rgba(236, 229, 218, 0.72);
+  --text-primary: #1b1d1f;
+  --text-secondary: rgba(27, 29, 31, 0.78);
+  --text-subtle: rgba(27, 29, 31, 0.58);
+  --text-muted: rgba(27, 29, 31, 0.68);
+  --switch-bg: rgba(255, 250, 242, 0.76);
+  --button-bg: rgba(255, 250, 242, 0.76);
+  --button-border: rgba(58, 54, 48, 0.18);
+  --input-bg: rgba(255, 250, 244, 0.92);
+  --input-border: rgba(58, 54, 48, 0.18);
+  --progress-track: rgba(27, 29, 31, 0.16);
+  --dot-opacity: 0.08;
 }
 
 * {
@@ -88,6 +88,75 @@ body::after {
   pointer-events: none;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.02), transparent 24%, transparent 76%, rgba(255, 255, 255, 0.02));
   opacity: 0.55;
+}
+
+@keyframes gptdj-clock-breathe {
+  0%,
+  100% {
+    opacity: 0.92;
+    transform: translateY(0);
+    text-shadow: 0 0 16px rgba(255, 255, 255, 0.06);
+  }
+
+  50% {
+    opacity: 1;
+    transform: translateY(-1px);
+    text-shadow:
+      0 0 20px rgba(255, 255, 255, 0.1),
+      0 0 34px rgba(111, 255, 199, 0.08);
+  }
+}
+
+@keyframes gptdj-clock-scan {
+  0% {
+    transform: translateY(-108%);
+    opacity: 0;
+  }
+
+  20% {
+    opacity: 0.16;
+  }
+
+  100% {
+    transform: translateY(108%);
+    opacity: 0;
+  }
+}
+
+@keyframes gptdj-clock-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 10px rgba(111, 255, 199, 0.24);
+  }
+
+  50% {
+    transform: scale(1.22);
+    box-shadow: 0 0 18px rgba(111, 255, 199, 0.5);
+  }
+}
+
+@keyframes gptdj-clock-flicker {
+  0%,
+  100% {
+    opacity: 0.96;
+  }
+
+  8% {
+    opacity: 0.9;
+  }
+
+  10% {
+    opacity: 0.98;
+  }
+
+  52% {
+    opacity: 0.93;
+  }
+
+  54% {
+    opacity: 0.99;
+  }
 }
 
 button,
@@ -644,6 +713,67 @@ html[data-theme="day"] .theme-chat-composer {
   gap: 12px;
 }
 
+.gptdj-player-clock {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 6px 0 10px;
+  text-align: center;
+}
+
+.gptdj-player-clock-time {
+  position: relative;
+  color: rgba(248, 249, 251, 0.96);
+  font-family: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  font-size: clamp(52px, 9vw, 96px);
+  font-weight: 500;
+  line-height: 0.94;
+  letter-spacing: 0.08em;
+  text-shadow:
+    0 0 10px rgba(255, 255, 255, 0.08),
+    0 0 24px rgba(255, 255, 255, 0.05),
+    1px 0 0 rgba(255, 255, 255, 0.08),
+    -1px 0 0 rgba(255, 255, 255, 0.04);
+}
+
+.gptdj-player-clock-weekday {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 16px;
+  line-height: 1.2;
+}
+
+.gptdj-player-clock-date {
+  margin: 0;
+  color: var(--text-subtle);
+  font-size: 11px;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+}
+
+.gptdj-player-clock-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  color: rgba(111, 255, 199, 0.95);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+
+.gptdj-player-clock-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(111, 255, 199, 0.95);
+  box-shadow: 0 0 12px rgba(111, 255, 199, 0.4);
+  animation: gptdj-clock-pulse 1.8s ease-in-out infinite;
+}
+
 .gptdj-player-meta {
   display: grid;
   gap: 8px;
@@ -852,7 +982,7 @@ html[data-theme="day"] .theme-chat-composer {
   display: grid;
   gap: 0;
   align-content: start;
-  max-height: 139px;
+  max-height: 180px;
   overflow-y: auto;
 }
 
@@ -889,10 +1019,6 @@ html[data-theme="day"] .theme-chat-composer {
 }
 
 .gptdj-queue-item:hover {
-  background: rgba(255, 255, 255, 0.02);
-}
-
-.gptdj-queue-item-active {
   background: rgba(17, 90, 63, 0.42);
 }
 
@@ -913,17 +1039,22 @@ html[data-theme="day"] .theme-chat-composer {
 }
 
 .gptdj-chat-stage {
+  min-height: 240px;
+  max-height: 360px;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  width: 100%;
+  padding: 12px 8px 20px 4px;
+  scroll-behavior: smooth;
+  mask-image: linear-gradient(180deg, transparent 0, rgba(0, 0, 0, 0.92) 28px, #000 72px);
+}
+
+.gptdj-chat-stage-inner {
   display: flex;
-  min-height: 0;
-  flex: 0 0 auto;
   flex-direction: column;
   justify-content: flex-end;
   gap: 18px;
-  overflow-y: auto;
-  width: 100%;
-  padding: 12px 4px 20px;
-  scroll-behavior: smooth;
-  mask-image: linear-gradient(180deg, transparent 0, rgba(0, 0, 0, 0.92) 28px, #000 72px);
+  min-height: 100%;
 }
 
 .gptdj-chat-row {
@@ -943,7 +1074,7 @@ html[data-theme="day"] .theme-chat-composer {
   flex: 0 0 44px;
   align-items: center;
   justify-content: center;
-  border-radius: 16px;
+  border-radius: 999px;
   border: 1px solid rgba(111, 255, 199, 0.32);
   background: radial-gradient(circle at top, rgba(111, 255, 199, 0.24), rgba(255, 255, 255, 0.04));
   color: rgba(111, 255, 199, 0.95);
@@ -988,8 +1119,9 @@ html[data-theme="day"] .theme-chat-composer {
 
 .gptdj-chat-bubble {
   display: inline-block;
-  border-radius: 20px;
+  border-radius: 12px;
   padding: 14px 16px;
+  font-size: 13px;
   line-height: 1.8;
   word-break: break-word;
 }
@@ -1003,6 +1135,24 @@ html[data-theme="day"] .theme-chat-composer {
 .gptdj-chat-bubble-user {
   background: rgba(111, 255, 199, 0.08);
   border: 1px solid rgba(111, 255, 199, 0.2);
+}
+
+.gptdj-chat-history-hint {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  color: var(--text-subtle);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+
+.gptdj-chat-history-line {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.16), transparent);
 }
 
 .gptdj-chat-row-user .gptdj-chat-bubble-wrap {
@@ -1041,6 +1191,26 @@ html[data-theme="day"] .theme-chat-composer {
   pointer-events: none;
 }
 
+.gptdj-chat-stage::-webkit-scrollbar {
+  width: 10px;
+}
+
+.gptdj-chat-stage::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.gptdj-chat-stage::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgba(111, 255, 199, 0.3);
+  background-clip: padding-box;
+}
+
+.gptdj-chat-stage::-webkit-scrollbar-thumb:hover {
+  background: rgba(111, 255, 199, 0.42);
+  background-clip: padding-box;
+}
+
 .gptdj-chat-input {
   display: block;
   width: 100%;
@@ -1055,11 +1225,32 @@ html[data-theme="day"] .theme-chat-composer {
   line-height: 1.5;
   box-shadow: none;
   scrollbar-width: thin;
+  scrollbar-color: rgba(111, 255, 199, 0.28) transparent;
 }
 
 .gptdj-chat-input:focus {
   border-color: transparent;
   box-shadow: none;
+}
+
+.gptdj-chat-input::-webkit-scrollbar {
+  width: 8px;
+}
+
+.gptdj-chat-input::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.gptdj-chat-input::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgba(111, 255, 199, 0.24);
+  background-clip: padding-box;
+}
+
+.gptdj-chat-input::-webkit-scrollbar-thumb:hover {
+  background: rgba(111, 255, 199, 0.36);
+  background-clip: padding-box;
 }
 
 .gptdj-send-btn {
@@ -1087,8 +1278,8 @@ html[data-theme="day"] .theme-chat-composer {
 
 .gptdj-send-icon {
   position: relative;
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
 }
 
 .gptdj-send-icon::before,
@@ -1103,8 +1294,8 @@ html[data-theme="day"] .theme-chat-composer {
 
 .gptdj-send-icon::before {
   width: 2px;
-  height: 10px;
-  bottom: 1px;
+  height: 11px;
+  top: 2px;
 }
 
 .gptdj-send-icon::after {
@@ -1112,10 +1303,10 @@ html[data-theme="day"] .theme-chat-composer {
   width: 8px;
   height: 8px;
   border-top: 2px solid currentColor;
-  border-left: 2px solid currentColor;
-  border-radius: 1px;
+  border-right: 2px solid currentColor;
+  border-radius: 0;
   background: transparent;
-  transform: translateX(-50%) rotate(45deg);
+  transform: translateX(-50%) rotate(-45deg);
 }
 
 .gptdj-side-section {
@@ -1475,25 +1666,45 @@ html[data-theme="day"] .theme-chat-composer {
 }
 
 html[data-theme="day"] .gptdj-chat-bubble-assistant {
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(38, 49, 62, 0.08);
-  box-shadow: 0 18px 40px rgba(130, 102, 64, 0.12);
+  background: rgba(255, 251, 245, 0.94);
+  border: 1px solid rgba(58, 54, 48, 0.12);
+  box-shadow: 0 18px 40px rgba(92, 72, 40, 0.08);
 }
 
 html[data-theme="day"] .gptdj-chat-bubble-user {
-  background: rgba(255, 209, 102, 0.16);
-  border-color: rgba(255, 209, 102, 0.24);
+  background: rgba(255, 209, 102, 0.12);
+  border-color: rgba(186, 144, 54, 0.26);
 }
 
 html[data-theme="day"] .gptdj-player-card {
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.76), rgba(255, 255, 255, 0.58));
+    linear-gradient(180deg, rgba(252, 247, 239, 0.88), rgba(241, 234, 223, 0.76));
+  box-shadow: 0 14px 36px rgba(92, 72, 40, 0.08);
 }
 
 html[data-theme="day"] .gptdj-player-chip-soft,
 html[data-theme="day"] .gptdj-playlist-panel {
-  border-color: rgba(38, 49, 62, 0.08);
+  border-color: rgba(58, 54, 48, 0.1);
   background: transparent;
+}
+
+html[data-theme="day"] .gptdj-player-chip {
+  color: #13795b;
+}
+
+html[data-theme="day"] .gptdj-player-clock-time {
+  color: rgba(44, 47, 50, 0.3);
+  text-shadow: none;
+}
+
+html[data-theme="day"] .gptdj-player-clock-weekday {
+  color: #21262c;
+}
+
+html[data-theme="day"] .gptdj-player-clock-date,
+html[data-theme="day"] .gptdj-player-timebar,
+html[data-theme="day"] .gptdj-player-queuecount {
+  color: rgba(33, 38, 44, 0.62);
 }
 
 html[data-theme="day"] .gptdj-waveform-shell {
@@ -1513,25 +1724,100 @@ html[data-theme="day"] .gptdj-volume-slider::-moz-range-thumb {
 }
 
 html[data-theme="day"] .gptdj-modal-card {
-  background: rgba(252, 248, 240, 0.96);
+  background: rgba(245, 238, 228, 0.98);
 }
 
 html[data-theme="day"] .gptdj-account-popover {
-  background: linear-gradient(180deg, rgba(252, 248, 240, 0.98), rgba(246, 241, 232, 0.96));
+  background: linear-gradient(180deg, rgba(245, 238, 228, 0.98), rgba(237, 229, 218, 0.96));
 }
 
 html[data-theme="day"] .gptdj-modal-option {
-  background: rgba(255, 255, 255, 0.72);
-  border-color: rgba(38, 49, 62, 0.08);
+  background: rgba(255, 250, 244, 0.84);
+  border-color: rgba(58, 54, 48, 0.12);
 }
 
 html[data-theme="day"] .gptdj-cover-tile,
 html[data-theme="day"] .gptdj-chat-panel {
   background:
-    linear-gradient(rgba(23, 33, 43, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(23, 33, 43, 0.03) 1px, transparent 1px),
-    rgba(255, 255, 255, 0.58);
+    linear-gradient(rgba(58, 54, 48, 0.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(58, 54, 48, 0.028) 1px, transparent 1px),
+    rgba(248, 242, 234, 0.74);
   background-size: 20px 20px, 20px 20px, auto;
+}
+
+html[data-theme="day"] .theme-switch {
+  background: rgba(255, 249, 241, 0.8);
+  border-color: rgba(58, 54, 48, 0.16);
+}
+
+html[data-theme="day"] .theme-toggle-btn-active {
+  background: #1e2934;
+  color: #f7f0e6;
+}
+
+html[data-theme="day"] .theme-chip {
+  border-color: rgba(54, 163, 119, 0.36);
+  background: rgba(84, 223, 166, 0.08);
+  color: #159168;
+}
+
+html[data-theme="day"] .gptdj-chat-input-shell {
+  border-color: rgba(58, 54, 48, 0.16);
+  background: linear-gradient(90deg, rgba(255, 249, 241, 0.96), rgba(244, 236, 226, 0.92));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 10px 24px rgba(92, 72, 40, 0.06);
+}
+
+html[data-theme="day"] .gptdj-chat-input-shell::after {
+  background: linear-gradient(90deg, transparent, rgba(54, 163, 119, 0.03), transparent);
+}
+
+html[data-theme="day"] .gptdj-chat-input {
+  color: #1b1d1f;
+  scrollbar-color: rgba(58, 54, 48, 0.22) transparent;
+}
+
+html[data-theme="day"] .gptdj-chat-input::placeholder {
+  color: rgba(27, 29, 31, 0.38);
+}
+
+html[data-theme="day"] .gptdj-chat-input::-webkit-scrollbar-thumb {
+  background: rgba(58, 54, 48, 0.18);
+  background-clip: padding-box;
+}
+
+html[data-theme="day"] .gptdj-chat-input::-webkit-scrollbar-thumb:hover {
+  background: rgba(58, 54, 48, 0.28);
+  background-clip: padding-box;
+}
+
+html[data-theme="day"] .gptdj-send-btn {
+  border-color: rgba(58, 54, 48, 0.12);
+  background: linear-gradient(180deg, rgba(88, 84, 98, 0.92), rgba(71, 67, 80, 0.9));
+  color: rgba(255, 248, 240, 0.95);
+}
+
+html[data-theme="day"] .gptdj-chat-history-line {
+  background: linear-gradient(90deg, transparent, rgba(58, 54, 48, 0.16), transparent);
+}
+
+html[data-theme="day"] .gptdj-chat-stage {
+  scrollbar-color: rgba(58, 54, 48, 0.26) transparent;
+}
+
+html[data-theme="day"] .gptdj-chat-stage::-webkit-scrollbar-thumb {
+  background: rgba(58, 54, 48, 0.22);
+  background-clip: padding-box;
+}
+
+html[data-theme="day"] .gptdj-chat-stage::-webkit-scrollbar-thumb:hover {
+  background: rgba(58, 54, 48, 0.32);
+  background-clip: padding-box;
+}
+
+html[data-theme="day"] .gptdj-player-error {
+  color: #c76654;
 }
 
 @media (min-width: 1100px) {
@@ -1557,12 +1843,41 @@ html[data-theme="day"] .gptdj-chat-panel {
   }
 
   .queue-list {
-    max-height: 139px;
+    max-height: 180px;
     padding-right: 4px;
   }
 }
 
 @media (max-width: 1099px) {
+  .gptdj-header-bar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: nowrap;
+  }
+
+  .gptdj-header-brand,
+  .gptdj-header-title,
+  .gptdj-header-controls {
+    min-width: 0;
+  }
+
+  .gptdj-header-brand {
+    flex: 0 1 auto;
+  }
+
+  .gptdj-header-title {
+    flex-wrap: nowrap;
+  }
+
+  .gptdj-header-controls {
+    justify-content: flex-end;
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
   .gptdj-sidebar {
     border-top: 1px solid var(--shell-border);
   }
@@ -1581,6 +1896,75 @@ html[data-theme="day"] .gptdj-chat-panel {
 }
 
 @media (max-width: 767px) {
+  .gptdj-header-bar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+
+  .gptdj-header-brand,
+  .gptdj-header-title,
+  .gptdj-header-controls {
+    min-width: 0;
+  }
+
+  .gptdj-header-brand {
+    flex: 0 1 auto;
+  }
+
+  .gptdj-header-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .gptdj-header-controls {
+    justify-content: flex-end;
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    gap: 6px;
+    overflow: visible;
+  }
+
+  .gptdj-header-title h1 {
+    font-size: 15px;
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+  }
+
+  .gptdj-header-title .theme-chip {
+    padding: 4px 7px;
+    font-size: 8px;
+    letter-spacing: 0.14em;
+    white-space: nowrap;
+  }
+
+  .theme-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    flex-shrink: 0;
+  }
+
+  .theme-toggle-btn {
+    min-width: 38px;
+    padding: 7px 9px !important;
+    font-size: 10px !important;
+    letter-spacing: 0.04em !important;
+    white-space: nowrap;
+  }
+
+  .gptdj-account-trigger {
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+    font-size: 13px;
+  }
+
   .gptdj-player-card,
   .gptdj-chat-panel,
   .gptdj-modal-card,
@@ -1623,6 +2007,15 @@ html[data-theme="day"] .gptdj-chat-panel {
     gap: 10px;
   }
 
+  .gptdj-player-clock {
+    padding-bottom: 6px;
+  }
+
+  .gptdj-player-clock-time {
+    font-size: clamp(42px, 16vw, 72px);
+    letter-spacing: 0.06em;
+  }
+
   .gptdj-player-actions,
   .gptdj-player-controls-wrap {
     flex-wrap: wrap;
@@ -1655,7 +2048,7 @@ html[data-theme="day"] .gptdj-chat-panel {
   }
 
   .queue-list {
-    max-height: 139px;
+    max-height: 180px;
     padding-right: 2px;
   }
 
