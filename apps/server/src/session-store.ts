@@ -132,6 +132,12 @@ const setMemorySession = (payload: NeteaseSessionPayload) => {
   });
 };
 
+const refreshRedisSession = async (client: BasicRedisClient, payload: NeteaseSessionPayload) => {
+  await client.set(`${SESSION_KEY_PREFIX}${payload.id}`, JSON.stringify(payload), {
+    EX: SESSION_TTL_SECONDS
+  });
+};
+
 const getRedisClient = async () => {
   if (redisClient?.isOpen) {
     return redisClient;
@@ -191,11 +197,25 @@ export const getNeteaseSession = async (sessionId: string) => {
 
   if (client) {
     const raw = await client.get(`${SESSION_KEY_PREFIX}${sessionId}`);
-    return raw ? (JSON.parse(raw) as NeteaseSessionPayload) : null;
+
+    if (!raw) {
+      return null;
+    }
+
+    const payload = JSON.parse(raw) as NeteaseSessionPayload;
+    await refreshRedisSession(client, payload);
+    return payload;
   }
 
   await loadFallbackStore();
-  return getMemorySession(sessionId);
+  const payload = getMemorySession(sessionId);
+
+  if (payload) {
+    setMemorySession(payload);
+    await queueFallbackStoreWrite();
+  }
+
+  return payload;
 };
 
 export const clearNeteaseSession = async (sessionId: string) => {

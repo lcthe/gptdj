@@ -226,6 +226,10 @@ const findNeteaseSyncJobByUserId = (sourceUserId: string) => {
   return null;
 };
 
+const shouldInvalidateNeteaseSession = (message?: string) => {
+  return message === "No NetEase user id found in login status";
+};
+
 const mapWithConcurrency = async <TInput, TOutput>(
   items: TInput[],
   concurrency: number,
@@ -812,12 +816,23 @@ app.get("/api/netease/session/:sessionId", async (request, reply) => {
       syncJob: activeJob ? serializeNeteaseSyncJob(activeJob) : null
     };
   } catch (error) {
-    await clearNeteaseSession(params.data.sessionId);
-    reply.status(401);
+    const message = error instanceof Error ? error.message : "Session restore failed";
+
+    if (shouldInvalidateNeteaseSession(message)) {
+      await clearNeteaseSession(params.data.sessionId);
+      reply.status(401);
+
+      return {
+        ok: false,
+        error: message
+      };
+    }
+
+    reply.status(502);
 
     return {
       ok: false,
-      error: error instanceof Error ? error.message : "Session expired"
+      error: message
     };
   }
 });

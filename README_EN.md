@@ -2,109 +2,197 @@
 
 [中文](./README.md) | [English](./README_EN.md)
 
-GPTDJ is an AI music radio product prototype. The current direction is a web-first, PWA-friendly experience centered on a conversational AI DJ, scene-based playback planning, and a 24/7 online radio feel.
+GPTDJ is a web-first, PWA-friendly AI DJ prototype. It is no longer just a visual mock. The project already connects a frontend player, AI chat, NetEase playlist import, real playback bridging, session persistence, and Fish Audio TTS into one working full-stack prototype.
 
-## Overview
+## Current Status
 
-This repository currently contains three main parts:
+The repository already includes real product behavior:
 
-- A web player prototype with a PWA direction
-- A backend scaffold for AI orchestration and playback planning
-- A set of product and engineering documents that capture ongoing decisions
+- single-page player and chat UI
+- extracted player panel component for the main playback area
+- NetEase QR login and cookie login
+- playlist import and local persistence
+- real playable audio resolution for imported tracks
+- AI chat that can influence queue behavior
+- AI reply voice playback
+- Redis-backed sessions with local file fallback
+- backend outbound proxy support for external providers such as Fish Audio
 
-At this stage, the project already has a monorepo foundation, a homepage visual prototype, basic PWA capabilities, and mock backend APIs. It does not yet include real music platform integration, actual playback orchestration, or a live LLM workflow.
+The current working slice looks like this:
+
+1. Sign in to NetEase
+2. Import playlists
+3. Browse persisted playlists and tracks
+4. Add tracks into the queue
+5. Play real audio sources
+6. Chat with the AI DJ
+7. Play the AI's spoken reply
 
 ## Repository Layout
 
 ```text
 gptdj/
-├── apps/
-│   ├── web/        # Next.js frontend, currently an AI radio console prototype
-│   └── server/     # Fastify backend, currently a mock API and orchestration scaffold
-├── docs/           # Product, architecture, roadmap, and handoff documentation
-├── package.json
-└── pnpm-workspace.yaml
+|- apps/
+|  |- web/        # Next.js frontend
+|  \- server/     # Fastify backend
+|- docs/          # Product, architecture, and context docs
+|- package.json
+|- pnpm-workspace.yaml
+\- pnpm-lock.yaml
 ```
 
-## Why It Is Structured This Way
+## Tech Stack
 
-- `apps/web`: fast iteration for the AI radio UI, PWA behavior, and product interaction
-- `apps/server`: one place to connect music sources, playback plans, session state, and LLM APIs
-- `docs`: keeps product thinking, constraints, risks, and next steps visible for both humans and future AI collaborators
+Frontend:
 
-## What Has Been Completed
+- Next.js 15
+- React 18
+- TypeScript
+- Tailwind CSS
+- wavesurfer.js
 
-- A `pnpm`-based monorepo scaffold
-- Frontend foundation with `Next.js 15 + React 18 + Tailwind CSS`
-- Backend foundation with `Fastify + TypeScript`
-- A homepage redesigned toward an AI radio control console aesthetic
-- Basic PWA support:
-  - `manifest.webmanifest`
-  - service worker registration
-  - offline fallback page
-  - icons and Apple Touch Icon
-- A project handoff/context document:
-  - [Project Context Summary](./docs/PROJECT_CONTEXT_SUMMARY.md)
+Backend:
 
-## MVP Direction
+- Fastify 5
+- TypeScript
+- Zod
+- PostgreSQL
+- Redis
+- Fish Audio SDK
+- undici
 
-- Import playlist metadata from external music platforms
-- Provide a basic player UI and queue
-- Support scenes such as study, work, late night, and reset
-- Let users adjust playback plans through conversation with the AI DJ
-- Present a radio-style experience with now playing, queue updates, and live station presence
+External integrations:
 
-## Suggested Stack
+- NetEase Cloud Music
+- DeepSeek / DashScope / OpenAI-compatible LLMs
+- Fish Audio TTS
 
-- Frontend: Next.js, React, TypeScript, Tailwind CSS, PWA
-- Backend: Fastify, TypeScript, Zod
-- Planned infrastructure: Redis, PostgreSQL, WebSocket
-- Planned LLM integration: Alibaba DashScope / Qwen
+## Implemented Capabilities
 
-## Quick Start
+### Frontend
 
-1. Install `Node.js 20+` and `pnpm`
-2. Run `pnpm install` in the repository root
-3. Prepare environment files:
-   - copy `apps/web/.env.example` to `apps/web/.env.local`
-   - copy `apps/server/.env.example` to `apps/server/.env`
-4. Start the frontend:
-   - `pnpm dev:web`
-5. Start the backend:
-   - `pnpm dev:server`
+- radio-style player UI
+- dedicated `PlayerPanel` component for the main player area
+- waveform rendering
+- manual queue add/remove behavior
+- playback mode switching:
+  - loop
+  - repeat one
+  - shuffle
+- bilingual UI (`zh` / `en`)
+- day/night themes
+- AI chat
+- manual and auto AI voice playback
+- NetEase playlist and track browsing
+
+### Backend
+
+- chat API
+- NetEase login and sync APIs
+- persisted playlist and track library APIs
+- real playback source resolution API
+- Fish Audio TTS APIs
+- health and database status APIs
+
+## Local Development
+
+### 1. Install dependencies
+
+```bash
+pnpm install
+```
+
+### 2. Prepare env files
+
+Set up:
+
+- `apps/server/.env`
+- `apps/web/.env.local`
+
+Server env reference:
+
+- [apps/server/.env.example](./apps/server/.env.example)
+
+If your backend cannot directly reach external providers in your network environment, enable the backend proxy:
+
+```env
+SERVER_PROXY_ENABLED=true
+SERVER_PROXY_URL=http://127.0.0.1:6324
+```
+
+To disable it:
+
+```env
+SERVER_PROXY_ENABLED=false
+```
+
+### 3. Start the apps
+
+```bash
+pnpm dev:server
+pnpm dev:web
+```
+
+Default local endpoints:
+
+- web: `http://localhost:3000`
+- server: `http://localhost:4000`
+- health: `http://localhost:4000/health`
 
 ## Common Commands
 
-- `pnpm dev:web`
-- `pnpm dev:server`
-- `pnpm build`
-- `pnpm lint`
-- `pnpm typecheck`
+```bash
+pnpm dev:web
+pnpm dev:server
+pnpm build
+pnpm lint
+pnpm typecheck
+```
 
-## Core Risk
+## Important Notes
 
-The hardest part of this product is not the homepage UI or connecting an LLM.
+### NetEase Playback
 
-The real challenge is:
+- playback is no longer driven by demo audio
+- playable imported NetEase tracks use a real playback bridge
+- playback still depends on NetEase APIs and a valid session
 
-- stable access to playlist metadata
-- reliable and compliant access to playable audio sources
-- clean separation between playlist source, recommendation/planning source, and playback source
+### Session Storage
 
-That separation should remain a core architecture principle as the project evolves.
+- Redis is the primary store
+- when Redis is unavailable, the server falls back to a local file
+- this improves persistence across backend restarts in development
+- active session reads now also refresh TTL, so long-lived active use is more stable
+
+### Session Recovery
+
+- the frontend no longer immediately clears login cookie on every playlist-track session error
+- it now tries to restore the current NetEase session first
+- only if restore also fails does it clear cookie and local login state
+
+### Fish Audio
+
+- the backend now uses the official Fish Audio SDK
+- the frontend tries backend TTS first, then falls back to browser speech
+- in this workspace, backend access to Fish Audio requires a proxy
+- the latest verified provider response was `402 Insufficient Balance`, which means connectivity is working and the remaining issue is account-side quota/balance
+
+## Current Risks
+
+- `apps/web/app/page.tsx` is still too large, even though the player panel has now been extracted
+- shared frontend/backend contracts are not extracted yet
+- sync job state is still in-memory
+- NetEase and Fish Audio remain external dependency risks
+- automated tests are still limited
 
 ## Recommended Reading
 
-- [Project Context Summary](./docs/PROJECT_CONTEXT_SUMMARY.md)
-- [Product Brief](./docs/product-brief.md)
-- [Architecture](./docs/architecture.md)
-- [Roadmap](./docs/roadmap.md)
-- [Data Model Draft](./docs/data-model.md)
+- [docs/PROJECT_CONTEXT_SUMMARY.md](./docs/PROJECT_CONTEXT_SUMMARY.md)
+- [docs/product-brief.md](./docs/product-brief.md)
+- [docs/architecture.md](./docs/architecture.md)
+- [apps/web/app/page.tsx](./apps/web/app/page.tsx)
+- [apps/server/src/index.ts](./apps/server/src/index.ts)
 
-## Current Status
+## Bottom Line
 
-Right now, GPTDJ is best understood as:
-
-- a clear and promising AI music product prototype
-- a visually distinctive web/PWA shell
-- an engineering foundation waiting to be connected to real playback, real AI orchestration, and real data sources
+GPTDJ is now best understood as a real integrated AI DJ prototype with working playlist import, persistence, real playback bridging, AI queue planning, and spoken AI replies, not just a UI concept.

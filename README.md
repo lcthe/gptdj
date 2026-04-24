@@ -2,107 +2,197 @@
 
 [中文](./README.md) | [English](./README_EN.md)
 
-GPTDJ 是一个 AI 音乐电台产品原型项目，当前以 Web/PWA 为优先形态，结合对话式 AI DJ、场景化播放计划和 24 小时在线电台的产品方向进行探索。
+GPTDJ 是一个 Web / PWA 优先的 AI DJ 产品原型。当前项目已经不是纯视觉 Demo，而是一个打通了前端播放器、AI 对话、网易云歌单导入、真实播放桥接、会话持久化和 Fish Audio TTS 的全栈原型。
 
-## 项目简介
+## 当前状态
 
-当前仓库主要包含三部分：
+项目目前已经具备这些真实能力：
 
-- 一个偏 PWA 方向的 Web 播放端
-- 一个用于承接 AI 编排与播放计划的后端服务骨架
-- 一套持续沉淀产品与技术决策的文档
+- 前端单页播放器与聊天界面
+- 主播放器区域已拆出独立组件
+- 网易云扫码登录 / Cookie 登录
+- 歌单导入与本地持久化
+- 已导入歌曲的真实播放源解析与播放
+- AI 对话生成播放建议与队列调整
+- AI 回复语音播放
+- Redis 会话存储与本地文件 fallback
+- 后端外网代理开关，支持 Fish Audio 等外部服务
 
-目前项目已经完成了基础脚手架、首页视觉方向、PWA 基础能力和后端 mock API，但还没有接入真实音乐平台、真实播放能力和大模型编排链路。
+当前仍然属于原型阶段，但已经具备一条可运行的完整链路：
+
+1. 登录网易云
+2. 导入歌单
+3. 查看持久化歌单与歌曲
+4. 把歌曲加入播放列表
+5. 播放真实音源
+6. 与 AI 对话并调整队列
+7. 播放 AI 的语音回复
 
 ## 仓库结构
 
 ```text
 gptdj/
-├── apps/
-│   ├── web/        # Next.js 前端，当前为 AI 电台控制台风格原型
-│   └── server/     # Fastify 后端，当前为 mock API 与编排服务骨架
-├── docs/           # 产品、架构、路线图、上下文交接文档
-├── package.json
-└── pnpm-workspace.yaml
+|- apps/
+|  |- web/        # Next.js 前端
+|  \- server/     # Fastify 后端
+|- docs/          # 产品、架构、上下文文档
+|- package.json
+|- pnpm-workspace.yaml
+\- pnpm-lock.yaml
 ```
-
-## 为什么这样拆分
-
-- `apps/web`：适合快速迭代 AI 电台界面、PWA 能力和交互体验
-- `apps/server`：集中承接音乐源接入、播放计划、会话状态、LLM API 等能力
-- `docs`：把产品思路、约束、风险和后续路线持续沉淀下来，方便人和 AI 接手
-
-## 当前已完成内容
-
-- 基于 `pnpm` 的 monorepo 脚手架
-- `Next.js 15 + React 18 + Tailwind CSS` 的前端基础工程
-- `Fastify + TypeScript` 的后端基础工程
-- AI 电台控制台风格首页原型
-- PWA 基础能力：
-  - `manifest.webmanifest`
-  - service worker 注册
-  - 基础离线页
-  - 图标与 Apple Touch Icon
-- 项目上下文交接文档：
-  - [项目上下文汇总](./docs/PROJECT_CONTEXT_SUMMARY.md)
-
-## MVP 方向
-
-- 导入外部音乐平台的歌单元数据
-- 提供基础播放界面与播放队列
-- 支持学习、工作、深夜、放松等场景选择
-- 通过与 AI 对话动态调整播放计划
-- 呈现“正在播放”“队列变化”“电台在线状态”等广播式体验
 
 ## 技术栈
 
-- 前端：Next.js、React、TypeScript、Tailwind CSS、PWA
-- 后端：Fastify、TypeScript、Zod
-- 规划中的基础设施：Redis、PostgreSQL、WebSocket
-- 规划中的大模型接入：Alibaba DashScope / Qwen
+前端：
 
-## 快速开始
+- Next.js 15
+- React 18
+- TypeScript
+- Tailwind CSS
+- wavesurfer.js
 
-1. 安装 `Node.js 20+` 与 `pnpm`
-2. 在仓库根目录执行 `pnpm install`
-3. 准备环境变量文件：
-   - 复制 `apps/web/.env.example` 为 `apps/web/.env.local`
-   - 复制 `apps/server/.env.example` 为 `apps/server/.env`
-4. 启动前端：
-   - `pnpm dev:web`
-5. 启动后端：
-   - `pnpm dev:server`
+后端：
+
+- Fastify 5
+- TypeScript
+- Zod
+- PostgreSQL
+- Redis
+- Fish Audio SDK
+- undici
+
+外部集成：
+
+- 网易云音乐
+- DeepSeek / DashScope / OpenAI 兼容 LLM
+- Fish Audio TTS
+
+## 已实现的核心能力
+
+### 前端
+
+- 电台风格播放器 UI
+- 主播放器区域已拆分为独立 `PlayerPanel` 组件
+- 波形渲染
+- 播放列表手动添加、删除
+- 播放方式切换：
+  - 顺序循环
+  - 单曲循环
+  - 随机循环
+- 中英文切换
+- 日夜主题切换
+- AI 聊天与自动滚动
+- AI 回复语音播放 / 自动朗读
+- 网易云歌单与歌曲浏览
+
+### 后端
+
+- 聊天接口
+- 网易云登录与同步接口
+- 持久化歌单与歌曲读取接口
+- 真实播放地址解析接口
+- Fish Audio TTS 接口
+- 健康检查与数据库状态接口
+
+## 本地开发
+
+### 1. 安装依赖
+
+```bash
+pnpm install
+```
+
+### 2. 配置环境变量
+
+准备：
+
+- `apps/server/.env`
+- `apps/web/.env.local`
+
+服务端可参考：
+
+- [apps/server/.env.example](./apps/server/.env.example)
+
+如果你的网络环境下后端不能直接访问外部服务，可以开启代理：
+
+```env
+SERVER_PROXY_ENABLED=true
+SERVER_PROXY_URL=http://127.0.0.1:6324
+```
+
+关闭代理：
+
+```env
+SERVER_PROXY_ENABLED=false
+```
+
+### 3. 启动项目
+
+```bash
+pnpm dev:server
+pnpm dev:web
+```
+
+默认地址：
+
+- 前端：`http://localhost:3000`
+- 后端：`http://localhost:4000`
+- 健康检查：`http://localhost:4000/health`
 
 ## 常用命令
 
-- `pnpm dev:web`
-- `pnpm dev:server`
-- `pnpm build`
-- `pnpm lint`
-- `pnpm typecheck`
+```bash
+pnpm dev:web
+pnpm dev:server
+pnpm build
+pnpm lint
+pnpm typecheck
+```
 
-## 当前重点风险
+## 当前重要说明
 
-这个项目真正的难点不在首页视觉，也不在是否接入某个大模型，而在于：
+### 网易云播放
 
-- 如何稳定获取歌单元数据
-- 如何合法、稳定地获得可播放音源
-- 如何把“歌单来源”“推荐/编排来源”“真实播放来源”解耦
+- 当前不是 demo 音源
+- 已导入且可播放的网易云歌曲会走真实播放桥接
+- 播放仍然依赖网易云接口与当前登录会话有效
 
-后续设计时，建议始终保持这些能力可以独立替换。
+### 会话存储
 
-## 推荐优先阅读
+- 优先使用 Redis
+- Redis 不可用时会 fallback 到本地文件
+- 本地 fallback 可在开发环境下减少重启后重新登录的问题
+- 当前活跃使用时会自动续期 TTL，更接近“持续使用就保持登录”的体验
 
-- [项目上下文汇总](./docs/PROJECT_CONTEXT_SUMMARY.md)
-- [产品简述](./docs/product-brief.md)
-- [架构设计](./docs/architecture.md)
-- [路线图](./docs/roadmap.md)
-- [数据模型草案](./docs/data-model.md)
+### 会话恢复
 
-## 当前状态总结
+- 前端现在不会因为一次歌单歌曲加载里的 session 错误就立刻清 cookie
+- 会先尝试恢复当前 NetEase session
+- 只有恢复也失败时，才会清 cookie 和本地登录态
 
-现在的 GPTDJ 更适合被理解为：
+### Fish Audio
 
-- 一个方向已经比较清晰的 AI 音乐产品原型
-- 一个具备较强视觉风格的 Web/PWA 壳子
-- 一个等待被逐步接入真实播放、真实 AI 编排和真实数据源的工程底座
+- 后端已接入官方 SDK
+- 前端会优先请求后端 TTS，再降级到浏览器语音
+- 在当前这台机器上，后端访问 Fish Audio 需要代理
+- 最近一次真实验证里，请求已能到达 Fish Audio，但返回的是账户侧 `402 Insufficient Balance`
+
+## 风险与待改进点
+
+- `apps/web/app/page.tsx` 仍然过大，虽然播放器主面板已经拆分出去
+- 前后端共享类型还没有抽离
+- 同步任务状态仍然是进程内内存
+- 网易云与 Fish Audio 都依赖外部服务稳定性
+- 还没有完善的自动化测试
+
+## 推荐先读
+
+- [docs/PROJECT_CONTEXT_SUMMARY.md](./docs/PROJECT_CONTEXT_SUMMARY.md)
+- [docs/product-brief.md](./docs/product-brief.md)
+- [docs/architecture.md](./docs/architecture.md)
+- [apps/web/app/page.tsx](./apps/web/app/page.tsx)
+- [apps/server/src/index.ts](./apps/server/src/index.ts)
+
+## 一句话总结
+
+现在的 GPTDJ 更适合被理解为：一个已经打通“导入歌单、持久化、真实播放、AI 调度、语音回复”关键链路的 AI DJ 全栈原型，而不是单纯的界面样稿。

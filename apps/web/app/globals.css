@@ -792,6 +792,19 @@ html[data-theme="day"] .theme-chat-composer {
   gap: 12px;
 }
 
+.gptdj-playback-mode-btn {
+  width: 30px;
+  min-width: 30px;
+  padding: 0;
+}
+
+.gptdj-mode-icon {
+  display: block;
+  width: 14px;
+  height: 14px;
+  overflow: visible;
+}
+
 .gptdj-player-queuecount {
   font-size: 10px;
   letter-spacing: 0.2em;

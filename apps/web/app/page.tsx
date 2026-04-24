@@ -2,10 +2,12 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import WaveSurfer from "wavesurfer.js";
+import { PlayerPanel } from "../components/player-panel";
 
 type Language = "zh" | "en";
 type ThemeMode = "night" | "day";
 type ChatRole = "user" | "assistant";
+type PlaybackMode = "loop" | "single" | "shuffle";
 
 type ChatUiMessage = {
   id: string;
@@ -264,6 +266,10 @@ const copy = {
     queueStateLive: "Playing",
     queueStateQueued: "Queued",
     queueStatePaused: "Paused",
+    playbackMode: "Mode",
+    playbackModeLoop: "Loop",
+    playbackModeSingle: "Repeat One",
+    playbackModeShuffle: "Shuffle",
     noData: "No data yet.",
     noPlayableAudio: "No playable audio available yet.",
     tools: ["Open Radio", "Save Plan", "Share Queue"]
@@ -334,6 +340,10 @@ const copy = {
     queueStateLive: "播放中",
     queueStateQueued: "已入队",
     queueStatePaused: "已暂停",
+    playbackMode: "播放方式",
+    playbackModeLoop: "顺序循环",
+    playbackModeSingle: "单曲循环",
+    playbackModeShuffle: "随机循环",
     noData: "暂无数据",
     noPlayableAudio: "暂无可播放音频",
     tools: ["打开电台", "保存计划", "分享队列"]
@@ -383,7 +393,42 @@ const storageKeys = {
   language: "gptdj.language",
   theme: "gptdj.theme",
   volume: "gptdj.volume",
-  ttsAuto: "gptdj.tts.auto"
+  ttsAuto: "gptdj.tts.auto",
+  playbackMode: "gptdj.playback.mode"
+};
+
+const playbackModeOrder: PlaybackMode[] = ["loop", "single", "shuffle"];
+
+const resolveQueueNavigationIndex = ({
+  mode,
+  currentIndex,
+  queueLength,
+  direction
+}: {
+  mode: PlaybackMode;
+  currentIndex: number;
+  queueLength: number;
+  direction: "next" | "previous";
+}) => {
+  if (queueLength <= 1) {
+    return 0;
+  }
+
+  if (mode === "shuffle") {
+    let nextIndex = currentIndex;
+
+    while (nextIndex === currentIndex) {
+      nextIndex = Math.floor(Math.random() * queueLength);
+    }
+
+    return nextIndex;
+  }
+
+  if (direction === "previous") {
+    return (currentIndex - 1 + queueLength) % queueLength;
+  }
+
+  return (currentIndex + 1) % queueLength;
 };
 
 const getCurrentTime = () =>
@@ -589,7 +634,11 @@ export default function HomePage() {
   const ttsAudioUrlRef = useRef("");
   const waveIsReadyRef = useRef(false);
   const shouldAutoPlayRef = useRef(false);
+  const pendingTrackStartRef = useRef(false);
   const queueLengthRef = useRef(0);
+  const currentTrackIndexRef = useRef(0);
+  const isPlayingRef = useRef(false);
+  const playbackModeRef = useRef<PlaybackMode>("loop");
   const [language, setLanguage] = useState<Language>("zh");
   const [theme, setTheme] = useState<ThemeMode>("night");
   const [chatMessages, setChatMessages] = useState<ChatUiMessage[]>(initialChat.zh);
@@ -630,6 +679,7 @@ export default function HomePage() {
   const [playerQueue, setPlayerQueue] = useState<QueueItem[]>([]);
   const [playerQueueSourcePlaylistId, setPlayerQueueSourcePlaylistId] = useState<string | null>(null);
   const [currentTrackIndex, setCurrentTrackIndex] = useState(0);
+  const [playbackMode, setPlaybackMode] = useState<PlaybackMode>("loop");
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentPlaybackTime, setCurrentPlaybackTime] = useState(0);
   const [trackDurationSeconds, setTrackDurationSeconds] = useState(0);
@@ -643,6 +693,7 @@ export default function HomePage() {
     const savedLanguage = window.localStorage.getItem(storageKeys.language) as Language | null;
     const savedTheme = window.localStorage.getItem(storageKeys.theme) as ThemeMode | null;
     const savedTtsAuto = window.localStorage.getItem(storageKeys.ttsAuto);
+    const savedPlaybackMode = window.localStorage.getItem(storageKeys.playbackMode) as PlaybackMode | null;
 
     if (savedLanguage === "zh" || savedLanguage === "en") {
       setLanguage(savedLanguage);
@@ -662,6 +713,10 @@ export default function HomePage() {
 
     if (savedTtsAuto === "true") {
       setTtsAutoEnabled(true);
+    }
+
+    if (savedPlaybackMode && playbackModeOrder.includes(savedPlaybackMode)) {
+      setPlaybackMode(savedPlaybackMode);
     }
   }, []);
 
@@ -689,6 +744,11 @@ export default function HomePage() {
   useEffect(() => {
     window.localStorage.setItem(storageKeys.ttsAuto, String(ttsAutoEnabled));
   }, [ttsAutoEnabled]);
+
+  useEffect(() => {
+    playbackModeRef.current = playbackMode;
+    window.localStorage.setItem(storageKeys.playbackMode, playbackMode);
+  }, [playbackMode]);
 
   useEffect(() => {
     return () => {
@@ -735,6 +795,12 @@ export default function HomePage() {
   );
   const neteaseSyncInProgress = Boolean(neteaseSyncJobId);
   const noPlayableAudioMessage = String(text.noPlayableAudio);
+  const playbackModeLabel =
+    playbackMode === "single"
+      ? String(text.playbackModeSingle)
+      : playbackMode === "shuffle"
+        ? String(text.playbackModeShuffle)
+        : String(text.playbackModeLoop);
   const canUseSpeechSynthesis = typeof window !== "undefined" && "speechSynthesis" in window;
   const stopSpeaking = () => {
     if (ttsAudioRef.current) {
@@ -829,6 +895,38 @@ export default function HomePage() {
       ? `${String(text.neteaseLibrarySummary)} ${neteaseSyncSummary.playlistCount} 个歌单，${neteaseSyncSummary.trackCount} 首歌曲`
       : `${String(text.neteaseLibrarySummary)} ${neteaseSyncSummary.playlistCount} playlists, ${neteaseSyncSummary.trackCount} tracks`
     : "";
+  const resetNeteaseSessionState = (options?: { clearCookie?: boolean }) => {
+    if (options?.clearCookie) {
+      clearBrowserCookie(neteaseSessionCookieName);
+    }
+
+    setNeteaseCookie("");
+    setNeteaseProfile(null);
+    setNeteasePlaylists([]);
+    setNeteaseAvailablePlaylists([]);
+    setNeteaseImportSelection([]);
+    setNeteaseImportOpen(false);
+    setNeteaseImportSubmitting(false);
+    setNeteaseCookieLoginOpen(false);
+    setNeteaseCookieInput("");
+    setNeteaseSyncSummary(null);
+    setNeteaseSyncJobId("");
+    setNeteaseSyncWarnings([]);
+    setSelectedPlaylistId("");
+    setSelectedPlaylistTitle("");
+    setSelectedPlaylistTracks([]);
+    setNeteaseStatus("");
+    setNeteaseError("");
+    setNeteaseQrVisible(false);
+    setNeteaseQrImage("");
+    setNeteaseKey("");
+    setPlayerQueue([]);
+    setPlayerQueueSourcePlaylistId(null);
+    setCurrentTrackIndex(0);
+    setIsPlaying(false);
+    setPlayerError("");
+  };
+
   const restoreNeteaseSession = async (sessionId: string) => {
     const response = await fetch(`${apiBaseUrl}/api/netease/session/${sessionId}`, {
       headers: getNeteaseSessionHeaders()
@@ -868,7 +966,7 @@ export default function HomePage() {
         await restoreNeteaseSession(sessionId);
       } catch (error) {
         if (!cancelled && isNeteaseSessionError(error instanceof Error ? error.message : undefined)) {
-          clearBrowserCookie(neteaseSessionCookieName);
+          resetNeteaseSessionState({ clearCookie: true });
         }
       }
     };
@@ -881,18 +979,18 @@ export default function HomePage() {
   }, [text.neteaseConnected, text.neteaseSyncingProgress]);
 
   useEffect(() => {
-    if (neteaseProfile) {
-      return;
-    }
-
-    clearBrowserCookie(neteaseSessionCookieName);
-  }, [neteaseProfile]);
-
-  useEffect(() => {
     if (currentTrackIndex >= queue.length) {
       setCurrentTrackIndex(0);
     }
   }, [currentTrackIndex, queue.length]);
+
+  useEffect(() => {
+    currentTrackIndexRef.current = currentTrackIndex;
+  }, [currentTrackIndex]);
+
+  useEffect(() => {
+    isPlayingRef.current = isPlaying;
+  }, [isPlaying]);
 
   useEffect(() => {
     queueLengthRef.current = queue.length;
@@ -928,10 +1026,12 @@ export default function HomePage() {
       setCurrentPlaybackTime(waveSurfer.getCurrentTime());
 
       if (!shouldAutoPlayRef.current) {
+        pendingTrackStartRef.current = false;
         return;
       }
 
       void waveSurfer.play().catch(() => {
+        pendingTrackStartRef.current = false;
         setIsPlaying(false);
       });
     });
@@ -941,6 +1041,7 @@ export default function HomePage() {
     });
 
     waveSurfer.on("play", () => {
+      pendingTrackStartRef.current = false;
       setIsPlaying(true);
     });
 
@@ -950,6 +1051,7 @@ export default function HomePage() {
 
     waveSurfer.on("error", () => {
       waveIsReadyRef.current = false;
+      pendingTrackStartRef.current = false;
       setIsPlaying(false);
       setPlayerError(
         language === "zh"
@@ -966,13 +1068,30 @@ export default function HomePage() {
         return;
       }
 
+      if (playbackModeRef.current === "single") {
+        shouldAutoPlayRef.current = true;
+        waveSurfer.seekTo(0);
+        void waveSurfer.play().catch(() => {
+          setIsPlaying(false);
+        });
+        return;
+      }
+
       shouldAutoPlayRef.current = true;
-      setCurrentTrackIndex((currentIndex) => (currentIndex + 1) % nextQueueLength);
+      setCurrentTrackIndex(
+        resolveQueueNavigationIndex({
+          mode: playbackModeRef.current,
+          currentIndex: currentTrackIndexRef.current,
+          queueLength: nextQueueLength,
+          direction: "next"
+        })
+      );
     });
 
     return () => {
       waveIsReadyRef.current = false;
       shouldAutoPlayRef.current = false;
+      pendingTrackStartRef.current = false;
       waveSurfer.destroy();
       waveSurferRef.current = null;
     };
@@ -1000,6 +1119,7 @@ export default function HomePage() {
     if (!currentTrack) {
       waveIsReadyRef.current = false;
       shouldAutoPlayRef.current = false;
+      pendingTrackStartRef.current = false;
       setCurrentPlaybackTime(0);
       setTrackDurationSeconds(0);
       setIsPlaying(false);
@@ -1010,6 +1130,7 @@ export default function HomePage() {
     if (!currentTrack.audioUrl) {
       waveIsReadyRef.current = false;
       shouldAutoPlayRef.current = false;
+      pendingTrackStartRef.current = false;
       setCurrentPlaybackTime(0);
       setTrackDurationSeconds(0);
       setIsPlaying(false);
@@ -1018,13 +1139,14 @@ export default function HomePage() {
     }
 
     waveIsReadyRef.current = false;
-    shouldAutoPlayRef.current = isPlaying;
+    shouldAutoPlayRef.current = pendingTrackStartRef.current || isPlayingRef.current;
     setCurrentPlaybackTime(0);
     setTrackDurationSeconds(0);
     setPlayerError("");
 
     void waveSurfer.load(getPlayerAudioUrl(currentTrack.audioUrl)).catch(() => {
       waveIsReadyRef.current = false;
+      pendingTrackStartRef.current = false;
       setIsPlaying(false);
       setPlayerError(
         language === "zh"
@@ -1089,10 +1211,16 @@ export default function HomePage() {
     const nextTrack = queue[nextIndex];
     const canPlay = hasPlayableAudio(nextTrack);
 
+    pendingTrackStartRef.current = canPlay;
     shouldAutoPlayRef.current = canPlay;
+    currentTrackIndexRef.current = nextIndex;
     setCurrentTrackIndex(nextIndex);
     setIsPlaying(canPlay);
     setPlayerError(canPlay ? "" : noPlayableAudioMessage);
+  };
+
+  const cyclePlaybackMode = () => {
+    setPlaybackMode((current) => playbackModeOrder[(playbackModeOrder.indexOf(current) + 1) % playbackModeOrder.length]);
   };
 
   const handlePreviousTrack = () => {
@@ -1100,7 +1228,14 @@ export default function HomePage() {
       return;
     }
 
-    playTrackAtIndex((currentTrackIndex - 1 + queue.length) % queue.length);
+    playTrackAtIndex(
+      resolveQueueNavigationIndex({
+        mode: playbackMode,
+        currentIndex: currentTrackIndex,
+        queueLength: queue.length,
+        direction: "previous"
+      })
+    );
   };
 
   const handleNextTrack = () => {
@@ -1108,7 +1243,14 @@ export default function HomePage() {
       return;
     }
 
-    playTrackAtIndex((currentTrackIndex + 1) % queue.length);
+    playTrackAtIndex(
+      resolveQueueNavigationIndex({
+        mode: playbackMode,
+        currentIndex: currentTrackIndex,
+        queueLength: queue.length,
+        direction: "next"
+      })
+    );
   };
 
   const handleVolumeChange = (nextVolume: number) => {
@@ -1146,6 +1288,7 @@ export default function HomePage() {
     }));
     const canPlay = hasPlayableAudio(nextQueue[0]);
 
+    pendingTrackStartRef.current = canPlay;
     shouldAutoPlayRef.current = canPlay;
     setPlayerQueue(nextQueue);
     setCurrentTrackIndex(0);
@@ -1162,6 +1305,7 @@ export default function HomePage() {
 
     if (nextQueue.length === 0) {
       shouldAutoPlayRef.current = false;
+      pendingTrackStartRef.current = false;
       setPlayerQueue([]);
       setCurrentTrackIndex(0);
       setIsPlaying(false);
@@ -1184,6 +1328,7 @@ export default function HomePage() {
     }));
     const canPlay = hasPlayableAudio(normalizedQueue[nextIndex]);
 
+    pendingTrackStartRef.current = removeIndex === currentTrackIndex ? canPlay : false;
     shouldAutoPlayRef.current = canPlay;
     setPlayerQueue(normalizedQueue);
     setCurrentTrackIndex(nextIndex);
@@ -1205,32 +1350,7 @@ export default function HomePage() {
       }
     }
 
-    clearBrowserCookie(neteaseSessionCookieName);
-    setNeteaseCookie("");
-    setNeteaseProfile(null);
-    setNeteasePlaylists([]);
-    setNeteaseAvailablePlaylists([]);
-    setNeteaseImportSelection([]);
-    setNeteaseImportOpen(false);
-    setNeteaseImportSubmitting(false);
-    setNeteaseCookieLoginOpen(false);
-    setNeteaseCookieInput("");
-    setNeteaseSyncSummary(null);
-    setNeteaseSyncJobId("");
-    setNeteaseSyncWarnings([]);
-    setSelectedPlaylistId("");
-    setSelectedPlaylistTitle("");
-    setSelectedPlaylistTracks([]);
-    setNeteaseStatus("");
-    setNeteaseError("");
-    setNeteaseQrVisible(false);
-    setNeteaseQrImage("");
-    setNeteaseKey("");
-    setPlayerQueue([]);
-    setPlayerQueueSourcePlaylistId(null);
-    setCurrentTrackIndex(0);
-    setIsPlaying(false);
-    setPlayerError("");
+    resetNeteaseSessionState({ clearCookie: true });
   };
 
   const loadNeteasePlaylists = async (cookie: string) => {
@@ -1377,23 +1497,8 @@ export default function HomePage() {
     setNeteaseLoading(true);
     setNeteaseError("");
     setNeteaseStatus(String(text.neteaseQrGenerating));
-    setNeteaseCookie("");
-    clearBrowserCookie(neteaseSessionCookieName);
-    setNeteaseProfile(null);
-    setNeteasePlaylists([]);
-    setNeteaseAvailablePlaylists([]);
-    setNeteaseImportSelection([]);
-    setNeteaseImportOpen(false);
-    setNeteaseImportSubmitting(false);
-    setNeteaseCookieLoginOpen(false);
-    setNeteaseCookieInput("");
-    setNeteaseSyncSummary(null);
-    setNeteaseSyncJobId("");
-    setNeteaseSyncWarnings([]);
+    resetNeteaseSessionState({ clearCookie: true });
     setNeteaseQrVisible(true);
-    setSelectedPlaylistId("");
-    setSelectedPlaylistTitle("");
-    setSelectedPlaylistTracks([]);
 
     try {
       const response = await fetch(`${apiBaseUrl}/api/netease/qr/start`, {
@@ -1444,12 +1549,33 @@ export default function HomePage() {
       const rawMessage = error instanceof Error ? error.message : undefined;
 
       if (isNeteaseSessionError(rawMessage)) {
-        clearBrowserCookie(neteaseSessionCookieName);
-        setNeteaseProfile(null);
-        setNeteasePlaylists([]);
-        setSelectedPlaylistId("");
-        setSelectedPlaylistTitle("");
-        setSelectedPlaylistTracks([]);
+        const sessionId = getBrowserCookie(neteaseSessionCookieName);
+
+        if (sessionId) {
+          try {
+            await restoreNeteaseSession(sessionId);
+
+            const retryResponse = await fetch(`${apiBaseUrl}/api/library/playlists/${sourcePlaylistId}/tracks`, {
+              headers: getNeteaseSessionHeaders()
+            });
+            const retryData = (await retryResponse.json()) as PersistedPlaylistTracksResponse;
+
+            if (!retryResponse.ok || !retryData.ok || !retryData.playlist || !retryData.tracks) {
+              throw new Error(retryData.error || "Failed to load playlist tracks");
+            }
+
+            setSelectedPlaylistId(sourcePlaylistId);
+            setSelectedPlaylistTitle(retryData.playlist.title || title);
+            setSelectedPlaylistTracks(retryData.tracks);
+            return;
+          } catch (restoreError) {
+            if (isNeteaseSessionError(restoreError instanceof Error ? restoreError.message : undefined)) {
+              resetNeteaseSessionState({ clearCookie: true });
+            }
+          }
+        } else {
+          resetNeteaseSessionState({ clearCookie: true });
+        }
       }
 
       setNeteaseError(
@@ -1689,6 +1815,7 @@ export default function HomePage() {
 
         setPlayerQueue(nextQueue);
         setPlayerQueueSourcePlaylistId(data.plan.tracks[0]?.sourcePlaylistId || null);
+        pendingTrackStartRef.current = canPlay;
         shouldAutoPlayRef.current = canPlay;
         setCurrentTrackIndex(0);
         setIsPlaying(canPlay);
@@ -1702,6 +1829,7 @@ export default function HomePage() {
           const canPlay = hasPlayableAudio(appendedQueue[0]);
 
           setPlayerQueueSourcePlaylistId(data.plan.tracks[0]?.sourcePlaylistId || null);
+          pendingTrackStartRef.current = canPlay;
           shouldAutoPlayRef.current = canPlay;
           setCurrentTrackIndex(0);
           setIsPlaying(canPlay);
@@ -1836,143 +1964,43 @@ export default function HomePage() {
 
           <div className="gptdj-grid flex-1">
             <div className="gptdj-main-column">
-              <section className="theme-divider player-zone px-4 py-5 sm:px-6 lg:px-8">
-                <div className="gptdj-player-card">
-                  <div className="gptdj-player-main">
-                    <div className="gptdj-player-content">
-                      <div className="gptdj-player-topbar">
-                        <div className="gptdj-player-clock">
-                          <div className="gptdj-player-clock-time">{formatClockTime(clockNow)}</div>
-                          <p className="gptdj-player-clock-weekday">{formatClockWeekday(clockNow, language)}</p>
-                          <p className="gptdj-player-clock-date">{formatClockDate(clockNow, language)}</p>
-                          <div className="gptdj-player-clock-status">
-                            <span className="gptdj-player-clock-dot" />
-                            <span>{language === "zh" ? "在线" : "On Air"}</span>
-                          </div>
-                        </div>
-
-                        <div className="min-w-0 gptdj-player-meta">
-                          <div className="gptdj-player-topline">
-                            <span className="gptdj-player-chip">{isPlaying ? text.queueStateLive : text.nowPlaying}</span>
-                            {currentTrack?.artist ? (
-                              <span className="gptdj-player-chip gptdj-player-chip-soft">
-                                {currentTrack.artist.toUpperCase()}
-                              </span>
-                            ) : null}
-                          </div>
-                          <div className="gptdj-player-headline">
-                            <div className="min-w-0 gptdj-player-title-wrap">
-                              <h2 className="truncate gptdj-player-title">{currentTrack?.title || String(text.noData)}</h2>
-                              <p className="theme-text-secondary truncate gptdj-player-artist">
-                                {currentTrack?.artist || ""}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="gptdj-player-actions">
-                          <div className="gptdj-player-controls-wrap">
-                            <div className="gptdj-player-controls">
-                              <button className="control-btn" type="button" aria-label="Previous" onClick={handlePreviousTrack}>
-                                <span className="player-icon player-icon-prev" />
-                              </button>
-                              <button
-                                className="control-btn control-btn-primary"
-                                type="button"
-                                aria-label={isPlaying ? "Pause" : "Play"}
-                                onClick={() => void togglePlayback()}
-                              >
-                                <span className={`player-icon ${isPlaying ? "player-icon-pause" : "player-icon-play"}`} />
-                              </button>
-                              <button className="control-btn" type="button" aria-label="Next" onClick={handleNextTrack}>
-                                <span className="player-icon player-icon-next" />
-                              </button>
-                            </div>
-                            <label className="gptdj-volume-control" aria-label="Volume">
-                              <span className="gptdj-volume-label theme-text-subtle">VOL</span>
-                              <input
-                                className="gptdj-volume-slider"
-                                max="1"
-                                min="0"
-                                onChange={(event) => handleVolumeChange(Number(event.target.value))}
-                                step="0.01"
-                                type="range"
-                                value={volume}
-                              />
-                            </label>
-                          </div>
-                          <div className="gptdj-player-queuecount theme-text-subtle">
-                            {queue.length} Tracks
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="player-progress">
-                        <div className="gptdj-player-timebar theme-text-subtle flex items-center justify-between text-[11px] uppercase tracking-[0.25em]">
-                          <span>{formatPlaybackTime(currentPlaybackTime)}</span>
-                          <span>{formatPlaybackTime(trackDurationSeconds || 0)}</span>
-                        </div>
-                        <div className="gptdj-waveform-shell">
-                          <div
-                            ref={waveformRef}
-                            aria-label="Audio waveform"
-                            className="gptdj-waveform"
-                          />
-                        </div>
-                        {playerError ? <p className="gptdj-player-error">{playerError}</p> : null}
-                      </div>
-                    </div>
-                  </div>
-
-                  <aside className="gptdj-playlist-panel">
-                    <div className="gptdj-queue-head">
-                      <p className="theme-text-subtle text-[11px] uppercase tracking-[0.28em]">
-                        {text.queueLabel}
-                      </p>
-                      <p className="theme-text-subtle text-[11px] uppercase tracking-[0.24em]">
-                        {queue.length} Tracks
-                      </p>
-                    </div>
-                    <div className="queue-list">
-                      {queue.length > 0 ? (
-                        queue.map((item, index) => (
-                          <div
-                            key={`${item.id || item.title}-${index}`}
-                            className={`queue-item gptdj-queue-item ${index === currentTrackIndex ? "gptdj-queue-item-active" : ""}`}
-                          >
-                            <button
-                              className="gptdj-queue-main"
-                              onClick={() => playTrackAtIndex(index)}
-                              type="button"
-                            >
-                              <div className="gptdj-queue-index">{index === currentTrackIndex ? "▶" : String(index + 1)}</div>
-                              <div className="min-w-0 flex-1">
-                                <p className="truncate text-sm font-medium">{item.title}</p>
-                                <p className="theme-text-secondary truncate text-xs">{item.artist}</p>
-                              </div>
-                              <span className="block theme-text-muted text-xs">{item.duration}</span>
-                            </button>
-                            <button
-                              aria-label={language === "zh" ? "从播放列表删除" : "Remove from queue"}
-                              className="gptdj-queue-remove"
-                              onClick={() => removeQueueItem(index)}
-                              type="button"
-                            >
-                              ×
-                            </button>
-                          </div>
-                        ))
-                      ) : (
-                        <article className="gptdj-side-card">
-                          <div className="min-w-0">
-                            <p className="theme-text-secondary text-xs leading-6">{text.noData}</p>
-                          </div>
-                        </article>
-                      )}
-                    </div>
-                  </aside>
-                </div>
-              </section>
+              <PlayerPanel
+                clockDate={formatClockDate(clockNow, language)}
+                clockTime={formatClockTime(clockNow)}
+                clockWeekday={formatClockWeekday(clockNow, language)}
+                currentArtist={currentTrack?.artist || ""}
+                currentArtistTag={currentTrack?.artist ? currentTrack.artist.toUpperCase() : ""}
+                currentPlaybackTime={formatPlaybackTime(currentPlaybackTime)}
+                currentTitle={currentTrack?.title || String(text.noData)}
+                currentTrackIndex={currentTrackIndex}
+                isPlaying={isPlaying}
+                nextLabel="Next"
+                noDataLabel={String(text.noData)}
+                onAirLabel={language === "zh" ? "在线" : "On Air"}
+                onCyclePlaybackMode={cyclePlaybackMode}
+                onNextTrack={handleNextTrack}
+                onPlayTrackAtIndex={playTrackAtIndex}
+                onPreviousTrack={handlePreviousTrack}
+                onRemoveQueueItem={removeQueueItem}
+                onTogglePlayback={togglePlayback}
+                onVolumeChange={handleVolumeChange}
+                pauseLabel="Pause"
+                playLabel="Play"
+                playbackMode={playbackMode}
+                playbackModeAriaLabel={playbackModeLabel}
+                playbackModeLabel={String(text.playbackMode)}
+                playerError={playerError}
+                previousLabel="Previous"
+                queue={queue}
+                queueCountText={`${queue.length} Tracks`}
+                queueLabel={String(text.queueLabel)}
+                removeFromQueueLabel={language === "zh" ? "从播放列表删除" : "Remove from queue"}
+                statusLabel={isPlaying ? String(text.queueStateLive) : String(text.nowPlaying)}
+                trackDuration={formatPlaybackTime(trackDurationSeconds || 0)}
+                volume={volume}
+                volumeLabel="Volume"
+                waveformRef={waveformRef}
+              />
 
               <section className="chat-zone flex min-h-0 flex-1 flex-col px-4 py-5 sm:px-6 lg:px-8">
                 <div className="gptdj-chat-panel flex min-h-0 flex-1 flex-col">
