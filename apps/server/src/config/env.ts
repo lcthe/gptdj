@@ -21,12 +21,12 @@ const envSchema = z.object({
   REDIS_URL: z.string().default("redis://localhost:6379"),
   DATABASE_URL: z.string().default("postgresql://postgres:postgres@localhost:5432/gptdj"),
   DATABASE_SCHEMA: z.string().default("gptdj"),
-  LLM_PROVIDER: z.string().default("dashscope"),
-  LLM_MODEL: z.string().default("qwen-plus"),
+  LLM_PROVIDER: z.string().default("deepseek"),
+  LLM_MODEL: z.string().default("deepseek-chat"),
   LLM_BASE_URL: z.string().optional(),
   LLM_API_KEY: z.string().optional(),
+  DEEPSEEK_API_KEY: z.string().optional(),
   DASHSCOPE_API_KEY: z.string().optional()
 });
 
 export const env = envSchema.parse(process.env);
-

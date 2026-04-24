@@ -11,6 +11,8 @@ type ChatUiMessage = {
   role: ChatRole;
   meta: string;
   body: string;
+  time: string;
+  avatar: string;
 };
 
 type ChatApiResponse = {
@@ -22,6 +24,18 @@ type ChatApiResponse = {
   error?: string;
 };
 
+type QueueItem = {
+  title: string;
+  artist: string;
+  duration: string;
+  state: string;
+};
+
+type SideItem = {
+  title: string;
+  desc: string;
+};
+
 const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
 
 const copy = {
@@ -30,7 +44,7 @@ const copy = {
     dark: "Night",
     light: "Day",
     title: "GPTDJ",
-    subtitle: "Talk to the DJ while the player keeps the room moving.",
+    subtitle: "Player on top, chat below, and supporting tools on the right.",
     nowPlaying: "Now Playing",
     queue: "Up Next",
     inputPlaceholder: "Tell the DJ what you want to hear...",
@@ -40,16 +54,23 @@ const copy = {
     chatError: "Chat request failed. Please check the provider config.",
     onAir: "LIVE",
     chatTitle: "Chat Room",
-    chatHint: "WeChat-style conversation, simple and focused.",
-    micLabel: "Voice",
-    sendLabel: "Send"
+    chatHint: "AI replies on the left, listener messages on the right.",
+    sendLabel: "Send",
+    sidebarTitle: "Other",
+    sidebarHot: "Hot Picks",
+    sidebarScene: "Scenes",
+    sidebarTools: "Quick Actions",
+    queueLabel: "Playlist",
+    queueStateLive: "Playing",
+    queueStateQueued: "Queued",
+    tools: ["Open Radio", "Save Plan", "Share Queue"]
   },
   zh: {
     online: "在线",
     dark: "夜晚",
     light: "白天",
     title: "GPTDJ",
-    subtitle: "上面听歌，下面直接和 DJ 聊天。",
+    subtitle: "上面是播放器，下面是聊天，右边放其他内容。",
     nowPlaying: "当前播放",
     queue: "下一首",
     inputPlaceholder: "告诉 DJ 你想听什么...",
@@ -59,13 +80,20 @@ const copy = {
     chatError: "聊天请求失败，请检查模型配置。",
     onAir: "直播中",
     chatTitle: "聊天区",
-    chatHint: "简洁一点，只保留聊天和播放器。",
-    micLabel: "语音",
-    sendLabel: "发送"
+    chatHint: "左边 AI 回复，右边用户提问，每条消息都带头像、名称和时间。",
+    sendLabel: "发送",
+    sidebarTitle: "其他",
+    sidebarHot: "热门推荐",
+    sidebarScene: "场景模式",
+    sidebarTools: "快捷操作",
+    queueLabel: "播放列表",
+    queueStateLive: "播放中",
+    queueStateQueued: "已入队",
+    tools: ["打开电台", "保存计划", "分享队列"]
   }
-} satisfies Record<Language, Record<string, string>>;
+} satisfies Record<Language, Record<string, string | string[]>>;
 
-const queueData = {
+const queueData: Record<Language, QueueItem[]> = {
   en: [
     { title: "If", artist: "Bread", duration: "04:18", state: "Playing" },
     { title: "Quiet Loops for Reading", artist: "GPTDJ", duration: "06:42", state: "Queued" },
@@ -78,20 +106,50 @@ const queueData = {
   ]
 };
 
+const sideData: Record<Language, { hot: SideItem[]; scene: SideItem[] }> = {
+  en: {
+    hot: [
+      { title: "Low-Lyric Focus Mix", desc: "Calm build for reading and coding." },
+      { title: "Midnight Console", desc: "A darker blend for deep night sessions." },
+      { title: "Soft Pulse Morning", desc: "Gentle rhythm for waking up." }
+    ],
+    scene: [
+      { title: "Study", desc: "Steady pacing with fewer vocals." },
+      { title: "Work", desc: "Sharper rhythm for daytime focus." },
+      { title: "Sleep", desc: "Slow transition and softer energy." }
+    ]
+  },
+  zh: {
+    hot: [
+      { title: "低歌词专注流", desc: "适合阅读和编码，节奏平稳往上走。" },
+      { title: "午夜控制台", desc: "更偏夜色氛围，适合深夜沉浸。" },
+      { title: "晨光轻脉冲", desc: "醒脑但不吵，适合慢慢进入状态。" }
+    ],
+    scene: [
+      { title: "学习", desc: "更稳的速度，更少的人声。" },
+      { title: "工作", desc: "白天效率向，节奏更利落。" },
+      { title: "睡前", desc: "更柔和的过渡和更低的能量。" }
+    ]
+  }
+};
+
 const initialChat = {
   en: [
     {
       id: "assistant-1",
       role: "assistant" as const,
       meta: "AI DJ",
-      body:
-        "I can keep the room quiet and smooth. Tell me your mood and I will shape the next tracks around it."
+      body: "I can keep the room quiet and smooth. Tell me your mood and I will shape the next tracks around it.",
+      time: "20:42",
+      avatar: "AI"
     },
     {
       id: "user-1",
       role: "user" as const,
       meta: "Listener",
-      body: "Keep it calm, low lyric density, and let the energy rise slowly."
+      body: "Keep it calm, low lyric density, and let the energy rise slowly.",
+      time: "20:43",
+      avatar: "ME"
     }
   ],
   zh: [
@@ -99,13 +157,17 @@ const initialChat = {
       id: "assistant-1",
       role: "assistant" as const,
       meta: "AI DJ",
-      body: "我可以帮你把节奏放轻一点。你告诉我情绪和场景，我来安排接下来的歌。"
+      body: "我可以帮你把节奏放轻一点。你告诉我情绪和场景，我来安排接下来的歌。",
+      time: "20:42",
+      avatar: "AI"
     },
     {
       id: "user-1",
       role: "user" as const,
       meta: "听众",
-      body: "保持安静一点，少一点歌词，能量慢慢往上走。"
+      body: "保持安静一点，少一点歌词，能量慢慢往上走。",
+      time: "20:43",
+      avatar: "我"
     }
   ]
 };
@@ -114,6 +176,13 @@ const storageKeys = {
   language: "gptdj.language",
   theme: "gptdj.theme"
 };
+
+const getCurrentTime = () =>
+  new Intl.DateTimeFormat("zh-CN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false
+  }).format(new Date());
 
 const createUiMessage = (
   role: ChatRole,
@@ -126,8 +195,10 @@ const createUiMessage = (
   return {
     id,
     role,
-    meta: role === "assistant" ? text.assistantMeta : text.userMeta,
-    body
+    meta: role === "assistant" ? String(text.assistantMeta) : String(text.userMeta),
+    body,
+    time: getCurrentTime(),
+    avatar: role === "assistant" ? "AI" : language === "zh" ? "我" : "ME"
   };
 };
 
@@ -167,8 +238,10 @@ export default function HomePage() {
 
   const text = copy[language];
   const queue = queueData[language];
+  const sidePanels = sideData[language];
+  const toolItems = text.tools as string[];
   const sendingMessage = useMemo(
-    () => createUiMessage("assistant", language, text.sending, "sending"),
+    () => createUiMessage("assistant", language, String(text.sending), "sending"),
     [language, text.sending]
   );
 
@@ -208,7 +281,7 @@ export default function HomePage() {
       const data = (await response.json()) as ChatApiResponse;
 
       if (!response.ok || !data.ok || !data.message?.content) {
-        throw new Error(data.error || text.chatError);
+        throw new Error(data.error || String(text.chatError));
       }
 
       setChatMessages((current) => [
@@ -216,7 +289,7 @@ export default function HomePage() {
         createUiMessage("assistant", language, data.message!.content, `assistant-${Date.now()}`)
       ]);
     } catch (error) {
-      setChatError(error instanceof Error ? error.message : text.chatError);
+      setChatError(error instanceof Error ? error.message : String(text.chatError));
     } finally {
       setIsSending(false);
     }
@@ -226,8 +299,8 @@ export default function HomePage() {
     <main className="theme-app relative min-h-screen overflow-hidden">
       <div className="theme-atmosphere pointer-events-none absolute inset-0" />
 
-      <div className="relative mx-auto flex min-h-screen w-full max-w-[1180px] flex-col px-4 py-4 sm:px-6 lg:px-8">
-        <section className="radio-shell home-shell flex min-h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-[32px] border shadow-[0_20px_80px_rgba(0,0,0,0.18)]">
+      <div className="relative mx-auto flex min-h-screen w-full max-w-[1320px] flex-col px-4 py-4 sm:px-6 lg:px-8">
+        <section className="radio-shell flex min-h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-[32px] border shadow-[0_20px_80px_rgba(0,0,0,0.18)]">
           <header className="theme-divider px-4 py-4 sm:px-6 lg:px-8">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex items-center gap-4">
@@ -283,148 +356,187 @@ export default function HomePage() {
             </div>
           </header>
 
-          <div className="home-layout flex flex-1 flex-col">
-            <section className="theme-divider player-zone px-4 py-5 sm:px-6 lg:px-8">
-              <div className="player-card">
-                <div className="player-main">
-                  <div className="music-cover theme-player-cover flex items-center justify-center rounded-[24px] border">
-                    <div className="theme-brand-ring flex h-16 w-16 items-center justify-center rounded-full border bg-glow/10 font-mono text-glow">
-                      IF
+          <div className="gptdj-grid flex-1">
+            <div className="gptdj-main-column">
+              <section className="theme-divider player-zone px-4 py-5 sm:px-6 lg:px-8">
+                <div className="gptdj-player-card">
+                  <div className="gptdj-player-main">
+                    <div className="music-cover theme-player-cover gptdj-cover-tile flex items-center justify-center rounded-[28px] border">
+                      <div className="theme-brand-ring flex h-16 w-16 items-center justify-center rounded-full border bg-glow/10 font-mono text-glow">
+                        IF
+                      </div>
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="theme-text-subtle text-[11px] uppercase tracking-[0.32em]">
+                            {text.nowPlaying}
+                          </p>
+                          <h2 className="truncate text-3xl font-semibold">If</h2>
+                          <p className="theme-text-secondary truncate text-sm">Bread</p>
+                        </div>
+                        <span className="theme-live-indicator">{text.onAir}</span>
+                      </div>
+
+                      <div className="player-progress">
+                        <div className="theme-text-subtle flex items-center justify-between text-[11px] uppercase tracking-[0.25em]">
+                          <span>01:20</span>
+                          <span>03:14</span>
+                        </div>
+                        <div className="theme-progress-track mt-2 h-2 rounded-full">
+                          <div className="h-2 w-[44%] rounded-full bg-white shadow-[0_0_14px_rgba(255,255,255,0.35)]" />
+                        </div>
+                      </div>
+
+                      <div className="gptdj-player-controls">
+                        <button className="control-btn" type="button" aria-label="Previous">
+                          <span className="player-icon player-icon-prev" />
+                        </button>
+                        <button className="control-btn control-btn-primary" type="button" aria-label="Play">
+                          <span className="player-icon player-icon-play" />
+                        </button>
+                        <button className="control-btn" type="button" aria-label="Next">
+                          <span className="player-icon player-icon-next" />
+                        </button>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="theme-text-subtle text-[11px] uppercase tracking-[0.32em]">
-                          {text.nowPlaying}
-                        </p>
-                        <h2 className="truncate text-3xl font-semibold">If</h2>
-                        <p className="theme-text-secondary truncate text-sm">Bread</p>
-                      </div>
-                      <span className="theme-live-indicator">{text.onAir}</span>
+                  <aside className="gptdj-playlist-panel">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="theme-text-subtle text-[11px] uppercase tracking-[0.28em]">
+                        {text.queueLabel}
+                      </p>
                     </div>
-
-                    <div className="player-progress">
-                      <div className="theme-text-subtle flex items-center justify-between text-[11px] uppercase tracking-[0.25em]">
-                        <span>01:20</span>
-                        <span>03:14</span>
-                      </div>
-                      <div className="theme-progress-track mt-2 h-2 rounded-full">
-                        <div className="h-2 w-[44%] rounded-full bg-white shadow-[0_0_14px_rgba(255,255,255,0.35)]" />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="player-side">
-                  <div className="player-controls">
-                    <button className="control-btn" type="button" aria-label="Previous">
-                      <span className="player-icon player-icon-prev" />
-                    </button>
-                    <button className="control-btn control-btn-primary" type="button" aria-label="Play">
-                      <span className="player-icon player-icon-play" />
-                    </button>
-                    <button className="control-btn" type="button" aria-label="Next">
-                      <span className="player-icon player-icon-next" />
-                    </button>
-                  </div>
-
-                  <div className="queue-strip">
-                    <p className="theme-text-subtle text-[11px] uppercase tracking-[0.28em]">
-                      {text.queue}
-                    </p>
                     <div className="queue-list">
                       {queue.map((item, index) => (
-                        <div
-                          key={`${item.title}-${index}`}
-                          className={`queue-item ${index === 0 ? "queue-item-active" : ""}`}
-                        >
-                          <div className="min-w-0">
+                        <div key={`${item.title}-${index}`} className={`queue-item ${index === 0 ? "queue-item-active" : ""}`}>
+                          <div className="gptdj-queue-index">{String(index + 1).padStart(2, "0")}</div>
+                          <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-medium">{item.title}</p>
                             <p className="theme-text-secondary truncate text-xs">{item.artist}</p>
                           </div>
-                          <span className="theme-text-muted text-xs">{item.duration}</span>
+                          <div className="text-right">
+                            <span className="block theme-text-muted text-xs">{item.duration}</span>
+                            <span className="gptdj-queue-state">{item.state}</span>
+                          </div>
                         </div>
                       ))}
                     </div>
-                  </div>
+                  </aside>
                 </div>
-              </div>
-            </section>
+              </section>
 
-            <section className="chat-zone flex min-h-0 flex-1 flex-col px-4 py-5 sm:px-6 lg:px-8">
-              <div className="chat-panel flex min-h-0 flex-1 flex-col">
-                <div className="chat-panel-head">
-                  <div>
-                    <h3 className="text-xl font-semibold">{text.chatTitle}</h3>
-                    <p className="theme-text-subtle mt-1 text-sm">{text.chatHint}</p>
+              <section className="chat-zone flex min-h-0 flex-1 flex-col px-4 py-5 sm:px-6 lg:px-8">
+                <div className="gptdj-chat-panel flex min-h-0 flex-1 flex-col">
+                  <div className="gptdj-chat-head">
+                    <div>
+                      <h3 className="text-xl font-semibold">{text.chatTitle}</h3>
+                      <p className="theme-text-subtle mt-1 text-sm">{text.chatHint}</p>
+                    </div>
                   </div>
-                </div>
 
-                <div className="theme-chat-stage">
-                  {chatMessages.map((item) => (
-                    <article
-                      key={item.id}
-                      className={`theme-chat-row ${item.role === "user" ? "theme-chat-row-user" : ""}`}
-                    >
-                      <div className={`theme-chat-avatar ${item.role === "user" ? "theme-chat-avatar-user" : ""}`}>
-                        {item.role === "assistant" ? "C" : "我"}
-                      </div>
-                      <div className="chat-bubble-wrap">
-                        <p className="theme-text-subtle mb-2 text-[11px] uppercase tracking-[0.24em]">
-                          {item.meta}
-                        </p>
-                        <div
-                          className={`theme-chat-bubble ${
-                            item.role === "assistant"
-                              ? "theme-chat-bubble-assistant"
-                              : "theme-chat-bubble-user"
-                          }`}
-                        >
-                          {item.body}
+                  <div className="gptdj-chat-stage">
+                    {chatMessages.map((item) => (
+                      <article key={item.id} className={`gptdj-chat-row ${item.role === "user" ? "gptdj-chat-row-user" : ""}`}>
+                        <div className={`gptdj-chat-avatar ${item.role === "user" ? "gptdj-chat-avatar-user" : ""}`}>
+                          {item.avatar}
                         </div>
+                        <div className="gptdj-chat-bubble-wrap">
+                          <div className={`gptdj-chat-meta ${item.role === "user" ? "gptdj-chat-meta-user" : ""}`}>
+                            <span className="gptdj-chat-name">{item.meta}</span>
+                            <span className="gptdj-chat-time">{item.time}</span>
+                          </div>
+                          <div
+                            className={`gptdj-chat-bubble ${
+                              item.role === "assistant" ? "gptdj-chat-bubble-assistant" : "gptdj-chat-bubble-user"
+                            }`}
+                          >
+                            {item.body}
+                          </div>
+                        </div>
+                      </article>
+                    ))}
+
+                    {isSending ? (
+                      <article className="gptdj-chat-row">
+                        <div className="gptdj-chat-avatar">{sendingMessage.avatar}</div>
+                        <div className="gptdj-chat-bubble-wrap">
+                          <div className="gptdj-chat-meta">
+                            <span className="gptdj-chat-name">{sendingMessage.meta}</span>
+                            <span className="gptdj-chat-time">{sendingMessage.time}</span>
+                          </div>
+                          <div className="gptdj-chat-bubble gptdj-chat-bubble-assistant">
+                            {sendingMessage.body}
+                          </div>
+                        </div>
+                      </article>
+                    ) : null}
+
+                    {chatError ? (
+                      <article className="chat-error-card">
+                        <p className="text-sm leading-7 text-[#ffd7d3]">{chatError}</p>
+                      </article>
+                    ) : null}
+                  </div>
+
+                  <form className="gptdj-chat-composer" onSubmit={submitChat}>
+                    <textarea
+                      className="radio-input gptdj-chat-input"
+                      onChange={(event) => setChatInput(event.target.value)}
+                      placeholder={String(text.inputPlaceholder)}
+                      rows={3}
+                      value={chatInput}
+                    />
+                    <button className="gptdj-send-btn" disabled={isSending} type="submit">
+                      {text.sendLabel}
+                    </button>
+                  </form>
+                </div>
+              </section>
+            </div>
+
+            <aside className="gptdj-sidebar theme-divider">
+              <div className="gptdj-side-section">
+                <p className="gptdj-side-eyebrow">{text.sidebarTitle}</p>
+                <h3 className="text-2xl font-semibold">{text.sidebarHot}</h3>
+                <div className="gptdj-side-list">
+                  {sidePanels.hot.map((item, index) => (
+                    <article key={item.title} className="gptdj-side-card">
+                      <div className="gptdj-side-rank">{String(index + 1).padStart(2, "0")}</div>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">{item.title}</p>
+                        <p className="theme-text-secondary mt-1 text-xs leading-6">{item.desc}</p>
                       </div>
                     </article>
                   ))}
-
-                  {isSending ? (
-                    <article className="theme-chat-row">
-                      <div className="theme-chat-avatar">C</div>
-                      <div className="chat-bubble-wrap">
-                        <p className="theme-text-subtle mb-2 text-[11px] uppercase tracking-[0.24em]">
-                          {text.assistantMeta}
-                        </p>
-                        <div className="theme-chat-bubble theme-chat-bubble-assistant">
-                          {sendingMessage.body}
-                        </div>
-                      </div>
-                    </article>
-                  ) : null}
-
-                  {chatError ? (
-                    <article className="chat-error-card">
-                      <p className="text-sm leading-7 text-[#ffd7d3]">{chatError}</p>
-                    </article>
-                  ) : null}
                 </div>
-
-                <form className="theme-chat-composer" onSubmit={submitChat}>
-                  <button className="theme-icon-btn" type="button" aria-label={text.micLabel}>
-                    <span className="theme-mic-icon" />
-                  </button>
-                  <input
-                    className="radio-input flex-1"
-                    onChange={(event) => setChatInput(event.target.value)}
-                    placeholder={text.inputPlaceholder}
-                    value={chatInput}
-                  />
-                  <button className="theme-send-btn" disabled={isSending} type="submit" aria-label={text.sendLabel}>
-                    <span className="theme-send-arrow" />
-                  </button>
-                </form>
               </div>
-            </section>
+
+              <div className="gptdj-side-section">
+                <h4 className="gptdj-side-title">{text.sidebarScene}</h4>
+                <div className="gptdj-scene-list">
+                  {sidePanels.scene.map((item) => (
+                    <article key={item.title} className="gptdj-scene-card">
+                      <p className="text-sm font-medium">{item.title}</p>
+                      <p className="theme-text-secondary mt-1 text-xs leading-6">{item.desc}</p>
+                    </article>
+                  ))}
+                </div>
+              </div>
+
+              <div className="gptdj-side-section">
+                <h4 className="gptdj-side-title">{text.sidebarTools}</h4>
+                <div className="gptdj-tool-list">
+                  {toolItems.map((item) => (
+                    <button key={item} className="gptdj-tool-btn" type="button">
+                      {item}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </aside>
           </div>
         </section>
       </div>

@@ -3,7 +3,6 @@ import cors from "@fastify/cors";
 import { env } from "./config/env";
 import { checkDatabaseHealth, closeDatabase } from "./db";
 import { chatRequestSchema, generateChatReply } from "./chat";
-import { getLlmConfig, llmConfigInputSchema, updateLlmConfig } from "./llm-config";
 
 const app = Fastify({
   logger: env.LOG_PRETTY
@@ -68,34 +67,6 @@ app.get("/health", async () => {
 
 app.get("/api/db/status", async () => {
   return await checkDatabaseHealth();
-});
-
-app.get("/api/llm/config", async () => {
-  return {
-    ok: true,
-    config: getLlmConfig()
-  };
-});
-
-app.put("/api/llm/config", async (request, reply) => {
-  const parsed = llmConfigInputSchema.safeParse(request.body);
-
-  if (!parsed.success) {
-    reply.status(400);
-
-    return {
-      ok: false,
-      error: "Invalid LLM config payload",
-      issues: parsed.error.flatten()
-    };
-  }
-
-  const config = updateLlmConfig(parsed.data);
-
-  return {
-    ok: true,
-    config
-  };
 });
 
 app.post("/api/chat", async (request, reply) => {
@@ -227,4 +198,3 @@ app.addHook("onClose", async () => {
 });
 
 void start();
-
