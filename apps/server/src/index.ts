@@ -36,6 +36,8 @@ type NeteaseSyncWarning = {
 
 type NeteaseSyncJob = {
   id: string;
+  sessionId: string;
+  sourceUserId: string;
   status: "queued" | "running" | "saving" | "completed" | "failed";
   phase: "fetching" | "saving" | "completed" | "failed";
   profile: {
@@ -109,6 +111,7 @@ const getDatabaseTarget = () => {
 };
 
 const neteaseSyncJobs = new Map<string, NeteaseSyncJob>();
+const NETEASE_SESSION_HEADER = "x-gptdj-session-id";
 
 const updateNeteaseSyncJob = (jobId: string, updater: (job: NeteaseSyncJob) => void) => {
   const job = neteaseSyncJobs.get(jobId);
@@ -135,6 +138,49 @@ const serializeNeteaseSyncJob = (job: NeteaseSyncJob) => ({
   persisted: job.persisted,
   error: job.error
 });
+
+const getRequestSessionId = (request: { headers: Record<string, unknown> }) => {
+  const rawHeader = request.headers[NETEASE_SESSION_HEADER];
+
+  if (Array.isArray(rawHeader)) {
+    return rawHeader[0] || "";
+  }
+
+  return typeof rawHeader === "string" ? rawHeader : "";
+};
+
+const requireNeteaseSession = async (
+  request: { headers: Record<string, unknown> },
+  reply: { status: (code: number) => unknown }
+) => {
+  const sessionId = getRequestSessionId(request);
+
+  if (!sessionId) {
+    reply.status(401);
+
+    return {
+      ok: false as const,
+      error: "Missing NetEase session"
+    };
+  }
+
+  const session = await getNeteaseSession(sessionId);
+
+  if (!session) {
+    reply.status(401);
+
+    return {
+      ok: false as const,
+      error: "Session not found"
+    };
+  }
+
+  return {
+    ok: true as const,
+    sessionId,
+    session
+  };
+};
 
 const findNeteaseSyncJobByUserId = (sourceUserId: string) => {
   for (const job of neteaseSyncJobs.values()) {
@@ -453,6 +499,8 @@ app.post("/api/netease/playlists", async (request, reply) => {
 
     neteaseSyncJobs.set(jobId, {
       id: jobId,
+      sessionId,
+      sourceUserId: String(result.profile.uid),
       status: "queued",
       phase: "fetching",
       profile: result.profile,
@@ -495,6 +543,21 @@ app.get("/api/netease/session/:sessionId", async (request, reply) => {
     return {
       ok: false,
       error: "Invalid session id"
+    };
+  }
+
+  const auth = await requireNeteaseSession(request, reply);
+
+  if (!auth.ok) {
+    return auth;
+  }
+
+  if (auth.sessionId !== params.data.sessionId) {
+    reply.status(403);
+
+    return {
+      ok: false,
+      error: "Session mismatch"
     };
   }
 
@@ -559,6 +622,21 @@ app.delete("/api/netease/session/:sessionId", async (request, reply) => {
     };
   }
 
+  const auth = await requireNeteaseSession(request, reply);
+
+  if (!auth.ok) {
+    return auth;
+  }
+
+  if (auth.sessionId !== params.data.sessionId) {
+    reply.status(403);
+
+    return {
+      ok: false,
+      error: "Session mismatch"
+    };
+  }
+
   await clearNeteaseSession(params.data.sessionId);
 
   return {
@@ -582,6 +660,12 @@ app.get("/api/netease/sync-jobs/:jobId", async (request, reply) => {
     };
   }
 
+  const auth = await requireNeteaseSession(request, reply);
+
+  if (!auth.ok) {
+    return auth;
+  }
+
   const job = neteaseSyncJobs.get(params.data.jobId);
 
   if (!job) {
@@ -593,15 +677,30 @@ app.get("/api/netease/sync-jobs/:jobId", async (request, reply) => {
     };
   }
 
+  if (job.sessionId !== auth.sessionId || job.sourceUserId !== String(auth.session.profile.uid)) {
+    reply.status(403);
+
+    return {
+      ok: false,
+      error: "Forbidden"
+    };
+  }
+
   return {
     ok: true,
     job: serializeNeteaseSyncJob(job)
   };
 });
 
-app.get("/api/library/playlists", async (_request, reply) => {
+app.get("/api/library/playlists", async (request, reply) => {
+  const auth = await requireNeteaseSession(request, reply);
+
+  if (!auth.ok) {
+    return auth;
+  }
+
   try {
-    const playlists = await listPersistedSourcePlaylists("netease");
+    const playlists = await listPersistedSourcePlaylists("netease", String(auth.session.profile.uid));
 
     return {
       ok: true,
@@ -633,6 +732,12 @@ app.get("/api/library/playlists/:sourcePlaylistId/tracks", async (request, reply
     };
   }
 
+  const auth = await requireNeteaseSession(request, reply);
+
+  if (!auth.ok) {
+    return auth;
+  }
+
   try {
     const result = await listPersistedPlaylistTracks(params.data.sourcePlaylistId);
 
@@ -642,6 +747,15 @@ app.get("/api/library/playlists/:sourcePlaylistId/tracks", async (request, reply
       return {
         ok: false,
         error: "Playlist not found"
+      };
+    }
+
+    if (result.playlist.sourceUserId !== String(auth.session.profile.uid)) {
+      reply.status(403);
+
+      return {
+        ok: false,
+        error: "Forbidden"
       };
     }
 
@@ -663,7 +777,7 @@ const start = async () => {
   try {
     await app.register(cors, {
       origin: true,
-      methods: ["GET", "POST", "PUT", "OPTIONS"]
+      methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
     });
 
     const database = await checkDatabaseHealth();

@@ -382,13 +382,17 @@ export const listPersistedPlaylistTracks = async (sourcePlaylistId: string) => {
     playlist_id: string;
     playlist_title: string;
     source_playlist_id: string;
+    source_user_id: string;
   }>(
     `
       SELECT
         sp.id AS playlist_id,
         sp.title AS playlist_title,
-        sp.source_playlist_id
+        sp.source_playlist_id,
+        msa.source_user_id
       FROM source_playlists sp
+      LEFT JOIN music_source_accounts msa
+        ON msa.id = sp.source_account_id
       WHERE sp.source_type = $1
         AND sp.source_playlist_id = $2
       LIMIT 1
@@ -413,12 +417,14 @@ export const listPersistedPlaylistTracks = async (sourcePlaylistId: string) => {
     duration_ms: number;
     playable_status: string;
     position_index: number;
+    source_user_id: string;
   }>(
     `
       SELECT
         sp.id AS playlist_id,
         sp.title AS playlist_title,
         sp.source_playlist_id,
+        msa.source_user_id,
         t.id AS track_id,
         t.source_track_id,
         t.title AS track_title,
@@ -429,6 +435,8 @@ export const listPersistedPlaylistTracks = async (sourcePlaylistId: string) => {
         t.playable_status,
         spt.position_index
       FROM source_playlists sp
+      INNER JOIN music_source_accounts msa
+        ON msa.id = sp.source_account_id
       INNER JOIN source_playlist_tracks spt
         ON spt.playlist_id = sp.id
       INNER JOIN tracks t
@@ -445,7 +453,8 @@ export const listPersistedPlaylistTracks = async (sourcePlaylistId: string) => {
       playlist: {
         id: Number(playlistResult.rows[0].playlist_id),
         sourcePlaylistId: playlistResult.rows[0].source_playlist_id,
-        title: playlistResult.rows[0].playlist_title
+        title: playlistResult.rows[0].playlist_title,
+        sourceUserId: playlistResult.rows[0].source_user_id
       },
       tracks: []
     };
@@ -455,7 +464,8 @@ export const listPersistedPlaylistTracks = async (sourcePlaylistId: string) => {
     playlist: {
       id: Number(result.rows[0].playlist_id),
       sourcePlaylistId: result.rows[0].source_playlist_id,
-      title: result.rows[0].playlist_title
+      title: result.rows[0].playlist_title,
+      sourceUserId: result.rows[0].source_user_id
     },
     tracks: result.rows.map((row) => ({
       id: Number(row.track_id),

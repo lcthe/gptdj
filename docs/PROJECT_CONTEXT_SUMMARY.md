@@ -109,6 +109,7 @@ It currently includes:
 - mobile layout adjusted toward a vertically stacked radio-console style
 - language toggle
 - theme toggle
+- a simplified radio-console player layout closer to a compact transport desk than a large hero card
 
 The chat UI already supports:
 
@@ -122,6 +123,7 @@ The mobile direction has been intentionally changed so the chat area does not oc
 - chat history is scrollable
 - composer stays compact
 - player and queue are visually prioritized
+- the player transport area is now visually simpler and denser than the earlier large-cover version
 
 ### 4.3 Player State
 
@@ -134,6 +136,9 @@ Current status:
 - current track selection from queue works
 - previous / play-pause / next controls work
 - queue items can be clicked to switch tracks
+- playback volume control is now wired into the actual player instance
+- transport button icon alignment has been cleaned up for the compact control layout
+- the player visual style has been simplified toward a flatter console-strip presentation
 
 Important implementation details:
 
@@ -141,6 +146,7 @@ Important implementation details:
 - demo audio is proxied through `apps/web/app/api/audio/route.ts`
 - the proxy was added because direct `wavesurfer.load(...)` against external demo MP3 URLs caused fetch failures
 - the frontend now catches player load failures and shows UI error text instead of throwing a runtime error
+- volume level is persisted in browser local storage and re-applied to `wavesurfer` on load
 
 Current limitation:
 
@@ -184,6 +190,7 @@ Important behavior detail:
 
 - QR is intentionally hidden until the user clicks connect
 - after authorization, the frontend transitions to sync states instead of keeping the QR visible
+- session restore, sync-job polling, and library playlist-track reads are now scoped by the current NetEase session header instead of being effectively open reads
 
 ### 4.5 Database and Migrations
 
@@ -516,9 +523,11 @@ It already has:
 - backend chat integration
 - NetEase QR login
 - session restore and logout
+- minimal session-scoped access control around NetEase session, sync-job, and library reads
 - DB-backed playlist and track persistence
 - migration support
 - a working demo player based on `wavesurfer.js`
+- compact transport-style player UI with working queue selection and volume control
 - mobile layout direction aligned with the radio-console idea
 
 It still does not have:

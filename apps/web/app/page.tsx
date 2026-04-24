@@ -82,6 +82,7 @@ type PersistedPlaylistTracksResponse = {
     id: number;
     sourcePlaylistId: string;
     title: string;
+    sourceUserId: string;
   };
   tracks?: PersistedPlaylistTrack[];
   error?: string;
@@ -383,7 +384,8 @@ const initialChat = {
 
 const storageKeys = {
   language: "gptdj.language",
-  theme: "gptdj.theme"
+  theme: "gptdj.theme",
+  volume: "gptdj.volume"
 };
 
 const getCurrentTime = () =>
@@ -418,6 +420,18 @@ const clearBrowserCookie = (name: string) => {
   }
 
   document.cookie = `${name}=; path=/; max-age=0; SameSite=Lax`;
+};
+
+const getNeteaseSessionHeaders = (): Record<string, string> => {
+  const sessionId = getBrowserCookie(neteaseSessionCookieName);
+
+  if (!sessionId) {
+    return {};
+  }
+
+  return {
+    "x-gptdj-session-id": sessionId
+  };
 };
 
 const formatPlaybackTime = (seconds: number) => {
@@ -520,6 +534,7 @@ export default function HomePage() {
   const [currentPlaybackTime, setCurrentPlaybackTime] = useState(0);
   const [trackDurationSeconds, setTrackDurationSeconds] = useState(0);
   const [playerError, setPlayerError] = useState("");
+  const [volume, setVolume] = useState(0.72);
 
   useEffect(() => {
     const savedLanguage = window.localStorage.getItem(storageKeys.language) as Language | null;
@@ -532,6 +547,13 @@ export default function HomePage() {
 
     if (savedTheme === "night" || savedTheme === "day") {
       setTheme(savedTheme);
+    }
+
+    const savedVolume = window.localStorage.getItem(storageKeys.volume);
+    const parsedVolume = savedVolume ? Number(savedVolume) : NaN;
+
+    if (Number.isFinite(parsedVolume)) {
+      setVolume(Math.max(0, Math.min(1, parsedVolume)));
     }
   }, []);
 
@@ -568,7 +590,9 @@ export default function HomePage() {
 
     const restoreSession = async () => {
       try {
-        const response = await fetch(`${apiBaseUrl}/api/netease/session/${sessionId}`);
+        const response = await fetch(`${apiBaseUrl}/api/netease/session/${sessionId}`, {
+          headers: getNeteaseSessionHeaders()
+        });
         const data = (await response.json()) as NeteaseSessionRestoreResponse;
 
         if (!response.ok || !data.ok || !data.profile) {
@@ -642,6 +666,7 @@ export default function HomePage() {
     });
 
     waveSurferRef.current = waveSurfer;
+    waveSurfer.setVolume(volume);
 
     waveSurfer.on("ready", () => {
       waveIsReadyRef.current = true;
@@ -698,6 +723,18 @@ export default function HomePage() {
       waveSurferRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const waveSurfer = waveSurferRef.current;
+
+    window.localStorage.setItem(storageKeys.volume, String(volume));
+
+    if (!waveSurfer) {
+      return;
+    }
+
+    waveSurfer.setVolume(volume);
+  }, [volume]);
 
   useEffect(() => {
     const waveSurfer = waveSurferRef.current;
@@ -790,13 +827,18 @@ export default function HomePage() {
     playTrackAtIndex((currentTrackIndex + 1) % queue.length);
   };
 
+  const handleVolumeChange = (nextVolume: number) => {
+    setVolume(Math.max(0, Math.min(1, nextVolume)));
+  };
+
   const logoutNetease = async () => {
     const sessionId = getBrowserCookie(neteaseSessionCookieName);
 
     if (sessionId) {
       try {
         await fetch(`${apiBaseUrl}/api/netease/session/${sessionId}`, {
-          method: "DELETE"
+          method: "DELETE",
+          headers: getNeteaseSessionHeaders()
         });
       } catch {
         // Ignore network failures here and still clear local state.
@@ -918,7 +960,9 @@ export default function HomePage() {
     setNeteaseError("");
 
     try {
-      const response = await fetch(`${apiBaseUrl}/api/library/playlists/${sourcePlaylistId}/tracks`);
+      const response = await fetch(`${apiBaseUrl}/api/library/playlists/${sourcePlaylistId}/tracks`, {
+        headers: getNeteaseSessionHeaders()
+      });
       const data = (await response.json()) as PersistedPlaylistTracksResponse;
 
       if (!response.ok || !data.ok || !data.playlist || !data.tracks) {
@@ -1018,7 +1062,9 @@ export default function HomePage() {
     let cancelled = false;
     const timer = window.setInterval(async () => {
       try {
-        const response = await fetch(`${apiBaseUrl}/api/netease/sync-jobs/${neteaseSyncJobId}`);
+        const response = await fetch(`${apiBaseUrl}/api/netease/sync-jobs/${neteaseSyncJobId}`, {
+          headers: getNeteaseSessionHeaders()
+        });
         const data = (await response.json()) as NeteaseSyncJobResponse;
 
         if (!response.ok || !data.ok || !data.job) {
@@ -1197,86 +1243,82 @@ export default function HomePage() {
               <section className="theme-divider player-zone px-4 py-5 sm:px-6 lg:px-8">
                 <div className="gptdj-player-card">
                   <div className="gptdj-player-main">
-                    <div className="music-cover theme-player-cover gptdj-cover-tile flex items-center justify-center rounded-[28px] border">
-                      <div className="gptdj-cover-glow" />
-                      <div className="gptdj-cover-disc">
-                        <div className="theme-brand-ring flex h-16 w-16 items-center justify-center rounded-full border bg-glow/10 font-mono text-glow">
-                          {currentTrack?.title?.slice(0, 1) || "G"}
+                    <div className="gptdj-player-content">
+                      <div className="gptdj-player-topbar">
+                        <div className="min-w-0 gptdj-player-meta">
+                          <div className="gptdj-player-topline">
+                            <span className="gptdj-player-chip">{isPlaying ? text.queueStateLive : text.nowPlaying}</span>
+                            <span className="gptdj-player-chip gptdj-player-chip-soft">
+                              {(currentTrack?.artist || "GPTDJ").toUpperCase()}
+                            </span>
+                          </div>
+                          <div className="gptdj-player-headline">
+                            <div className="min-w-0 gptdj-player-title-wrap">
+                              <h2 className="truncate gptdj-player-title">{currentTrack?.title}</h2>
+                              <p className="theme-text-secondary truncate gptdj-player-artist">{currentTrack?.artist}</p>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="gptdj-player-actions">
+                          <div className="gptdj-player-controls-wrap">
+                            <div className="gptdj-player-controls">
+                              <button className="control-btn" type="button" aria-label="Previous" onClick={handlePreviousTrack}>
+                                <span className="player-icon player-icon-prev" />
+                              </button>
+                              <button
+                                className="control-btn control-btn-primary"
+                                type="button"
+                                aria-label={isPlaying ? "Pause" : "Play"}
+                                onClick={() => void togglePlayback()}
+                              >
+                                <span className={`player-icon ${isPlaying ? "player-icon-pause" : "player-icon-play"}`} />
+                              </button>
+                              <button className="control-btn" type="button" aria-label="Next" onClick={handleNextTrack}>
+                                <span className="player-icon player-icon-next" />
+                              </button>
+                            </div>
+                            <label className="gptdj-volume-control" aria-label="Volume">
+                              <span className="gptdj-volume-label theme-text-subtle">VOL</span>
+                              <input
+                                className="gptdj-volume-slider"
+                                max="1"
+                                min="0"
+                                onChange={(event) => handleVolumeChange(Number(event.target.value))}
+                                step="0.01"
+                                type="range"
+                                value={volume}
+                              />
+                            </label>
+                          </div>
+                          <div className="gptdj-player-queuecount theme-text-subtle">{queue.length} Tracks</div>
                         </div>
                       </div>
-                    </div>
 
-                    <div className="min-w-0 flex-1">
-                      <div className="gptdj-player-content">
-                        <div className="gptdj-player-topline">
-                          <span className="gptdj-player-chip">{text.nowPlaying}</span>
-                          <span className="gptdj-player-chip gptdj-player-chip-soft">
-                            {(currentTrack?.artist || "GPTDJ").toUpperCase()}
-                          </span>
+                      <div className="player-progress">
+                        <div className="gptdj-player-timebar theme-text-subtle flex items-center justify-between text-[11px] uppercase tracking-[0.25em]">
+                          <span>{formatPlaybackTime(currentPlaybackTime)}</span>
+                          <span>{formatPlaybackTime(trackDurationSeconds || 0)}</span>
                         </div>
-
-                        <div className="gptdj-player-headline">
-                          <div className="min-w-0 gptdj-player-title-wrap">
-                            <h2 className="truncate gptdj-player-title">{currentTrack?.title}</h2>
-                            <p className="theme-text-secondary truncate gptdj-player-artist">{currentTrack?.artist}</p>
-                          </div>
-                          <span className="theme-live-indicator gptdj-live-pill">{text.onAir}</span>
+                        <div className="gptdj-waveform-shell">
+                          <div
+                            ref={waveformRef}
+                            aria-label="Audio waveform"
+                            className="gptdj-waveform"
+                          />
                         </div>
-
-                        <div className="player-progress">
-                          <div className="gptdj-player-timebar theme-text-subtle flex items-center justify-between text-[11px] uppercase tracking-[0.25em]">
-                            <span>{formatPlaybackTime(currentPlaybackTime)}</span>
-                            <span>{formatPlaybackTime(trackDurationSeconds || 0)}</span>
-                          </div>
-                          <div className="gptdj-waveform-shell mt-3">
-                            <div
-                              ref={waveformRef}
-                              aria-label="Audio waveform"
-                              className="gptdj-waveform"
-                            />
-                          </div>
-                          {playerError ? <p className="gptdj-player-error mt-3">{playerError}</p> : null}
-                        </div>
-
-                        <div className="gptdj-player-controls">
-                          <button className="control-btn" type="button" aria-label="Previous" onClick={handlePreviousTrack}>
-                            <span className="player-icon player-icon-prev" />
-                          </button>
-                          <button
-                            className="control-btn control-btn-primary"
-                            type="button"
-                            aria-label={isPlaying ? "Pause" : "Play"}
-                            onClick={() => void togglePlayback()}
-                          >
-                            <span className={`player-icon ${isPlaying ? "player-icon-pause" : "player-icon-play"}`} />
-                          </button>
-                          <button className="control-btn" type="button" aria-label="Next" onClick={handleNextTrack}>
-                            <span className="player-icon player-icon-next" />
-                          </button>
-                        </div>
-
-                        <div className="gptdj-player-facts">
-                          <div className="gptdj-fact-card">
-                            <span className="gptdj-fact-label">Mode</span>
-                            <strong>{isPlaying ? "Live Playback" : "Standby"}</strong>
-                          </div>
-                          <div className="gptdj-fact-card">
-                            <span className="gptdj-fact-label">Mood</span>
-                            <strong>{currentTrack?.artist}</strong>
-                          </div>
-                          <div className="gptdj-fact-card">
-                            <span className="gptdj-fact-label">Queue</span>
-                            <strong>{queue.length} Tracks</strong>
-                          </div>
-                        </div>
+                        {playerError ? <p className="gptdj-player-error">{playerError}</p> : null}
                       </div>
                     </div>
                   </div>
 
                   <aside className="gptdj-playlist-panel">
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="gptdj-queue-head">
                       <p className="theme-text-subtle text-[11px] uppercase tracking-[0.28em]">
                         {text.queueLabel}
+                      </p>
+                      <p className="theme-text-subtle text-[11px] uppercase tracking-[0.24em]">
+                        {queue.length} Tracks
                       </p>
                     </div>
                     <div className="queue-list">
@@ -1287,17 +1329,12 @@ export default function HomePage() {
                           onClick={() => playTrackAtIndex(index)}
                           type="button"
                         >
-                          <div className="gptdj-queue-index">{String(index + 1).padStart(2, "0")}</div>
+                          <div className="gptdj-queue-index">{index === currentTrackIndex ? "▶" : String(index + 1)}</div>
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-medium">{item.title}</p>
                             <p className="theme-text-secondary truncate text-xs">{item.artist}</p>
                           </div>
-                          <div className="text-right">
-                            <span className="block theme-text-muted text-xs">{item.duration}</span>
-                            <span className="gptdj-queue-state">
-                              {index === currentTrackIndex ? (isPlaying ? text.queueStateLive : text.queueStatePaused) : item.state}
-                            </span>
-                          </div>
+                          <span className="block theme-text-muted text-xs">{item.duration}</span>
                         </button>
                       ))}
                     </div>
