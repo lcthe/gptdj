@@ -6,13 +6,75 @@ const chatMessageSchema = z.object({
   content: z.string().min(1)
 });
 
+const chatTrackSchema = z.object({
+  sourcePlaylistId: z.string().min(1).optional(),
+  sourceTrackId: z.string().min(1),
+  title: z.string().min(1),
+  artist: z.string().default(""),
+  album: z.string().default(""),
+  durationMs: z.number().int().nonnegative().default(0),
+  positionIndex: z.number().int().nonnegative().optional()
+});
+
+const libraryContextSchema = z.object({
+  profile: z
+    .object({
+      uid: z.number().int().positive(),
+      nickname: z.string().default("")
+    })
+    .optional(),
+  playlists: z
+    .array(
+      z.object({
+        sourcePlaylistId: z.string().min(1),
+        title: z.string().min(1),
+        trackCount: z.number().int().nonnegative(),
+        tracks: z.array(chatTrackSchema).default([])
+      })
+    )
+    .default([]),
+  currentQueue: z
+    .array(
+      z.object({
+        title: z.string().min(1),
+        artist: z.string().default(""),
+        duration: z.string().default(""),
+        state: z.string().default("")
+      })
+    )
+    .default([]),
+  currentPlayback: z
+    .object({
+      title: z.string().default(""),
+      artist: z.string().default(""),
+      duration: z.string().default(""),
+      isPlaying: z.boolean().default(false),
+      currentTime: z.string().default("")
+    })
+    .optional()
+});
+
 export const chatRequestSchema = z.object({
   messages: z.array(chatMessageSchema).min(1),
-  language: z.enum(["zh", "en"]).default("zh")
+  language: z.enum(["zh", "en"]).default("zh"),
+  libraryContext: libraryContextSchema.optional()
 });
 
 type ChatMessage = z.infer<typeof chatMessageSchema>;
 type ChatRequest = z.infer<typeof chatRequestSchema>;
+type ChatTrack = z.infer<typeof chatTrackSchema>;
+
+const chatPlanSchema = z.object({
+  mode: z.enum(["keep_queue", "append_queue", "replace_queue"]),
+  title: z.string().min(1),
+  reason: z.string().min(1),
+  tracks: z.array(chatTrackSchema).default([])
+});
+
+const structuredReplySchema = z.object({
+  reply: z.string().min(1),
+  plan: chatPlanSchema.nullable().optional()
+});
 
 const systemPrompts = {
   en: "You are Claudio, an AI DJ for GPTDJ. Reply conversationally, warmly, and concisely. Help shape music mood, pacing, and listening plans.",
@@ -53,6 +115,170 @@ const normalizeOpenAiContent = (content: unknown) => {
   }
 
   return "";
+};
+
+const buildLibraryPrompt = (request: ChatRequest) => {
+  if (!request.libraryContext || request.libraryContext.playlists.length === 0) {
+    return "";
+  }
+
+  const profileSummary = request.libraryContext.profile
+    ? request.language === "zh"
+      ? `当前用户：${request.libraryContext.profile.nickname || "已登录用户"}（UID ${request.libraryContext.profile.uid}）`
+      : `Current listener: ${request.libraryContext.profile.nickname || "signed-in user"} (UID ${request.libraryContext.profile.uid})`
+    : "";
+
+  const queueSummary =
+    request.libraryContext.currentQueue.length > 0
+      ? request.language === "zh"
+        ? `当前播放队列：${request.libraryContext.currentQueue
+            .slice(0, 8)
+            .map((item, index) => `${index + 1}. ${item.title} - ${item.artist}`)
+            .join(" | ")}`
+        : `Current queue: ${request.libraryContext.currentQueue
+            .slice(0, 8)
+            .map((item, index) => `${index + 1}. ${item.title} - ${item.artist}`)
+            .join(" | ")}`
+      : request.language === "zh"
+        ? "当前播放队列为空。"
+        : "Current queue is empty.";
+
+  const playbackSummary = request.libraryContext.currentPlayback
+    ? request.language === "zh"
+      ? `当前播放状态：${request.libraryContext.currentPlayback.isPlaying ? "正在播放" : "已暂停"}；当前歌曲 ${
+          request.libraryContext.currentPlayback.title || "暂无"
+        } - ${request.libraryContext.currentPlayback.artist || "未知艺术家"}；进度 ${
+          request.libraryContext.currentPlayback.currentTime || "00:00"
+        } / ${request.libraryContext.currentPlayback.duration || "00:00"}`
+      : `Playback status: ${request.libraryContext.currentPlayback.isPlaying ? "playing" : "paused"}; current track ${
+          request.libraryContext.currentPlayback.title || "none"
+        } - ${request.libraryContext.currentPlayback.artist || "unknown artist"}; progress ${
+          request.libraryContext.currentPlayback.currentTime || "00:00"
+        } / ${request.libraryContext.currentPlayback.duration || "00:00"}`
+    : "";
+
+  const playlistsSummary = request.libraryContext.playlists
+    .map((playlist) => {
+      const tracks = playlist.tracks
+        .slice(0, 10)
+        .map(
+          (track) =>
+            `${track.positionIndex !== undefined ? `${track.positionIndex + 1}. ` : ""}${track.title} - ${track.artist} [${
+              track.sourceTrackId
+            }]`
+        )
+        .join(" | ");
+
+      return request.language === "zh"
+        ? `歌单 ${playlist.title} (id=${playlist.sourcePlaylistId}, 共 ${playlist.trackCount} 首): ${tracks || "无曲目摘要"}`
+        : `Playlist ${playlist.title} (id=${playlist.sourcePlaylistId}, ${playlist.trackCount} tracks): ${tracks || "no track summary"}`;
+    })
+    .join("\n");
+
+  return request.language === "zh"
+    ? `
+你可以使用下面这份“用户已同步音乐库”来做推荐和排队，只能从库里的歌曲中选歌，不要虚构不存在的歌。
+${profileSummary}
+${queueSummary}
+${playbackSummary}
+已同步歌单与歌曲摘要：
+${playlistsSummary}
+
+请返回严格 JSON，不要输出 markdown，不要加代码块。格式必须是：
+{"reply":"给用户的自然语言回复","plan":{"mode":"keep_queue|append_queue|replace_queue","title":"本次计划标题","reason":"为什么这样排","tracks":[{"sourcePlaylistId":"歌单id","sourceTrackId":"曲目id","title":"歌名","artist":"歌手","album":"专辑","durationMs":0,"positionIndex":0}]}}
+
+说明：
+- keep_queue: 保留当前队列，不改播放器，tracks 可以为空
+- append_queue: 把新歌追加到当前队列后面，tracks 至少 1 首
+- replace_queue: 直接替换当前队列，tracks 至少 1 首
+
+如果暂时不适合改队列，就返回：
+{"reply":"给用户的自然语言回复","plan":null}
+`
+    : `
+You may use the synced music library below to recommend and plan playback. Only pick tracks that exist in the library. Do not invent songs.
+${profileSummary}
+${queueSummary}
+${playbackSummary}
+Synced playlists and track summary:
+${playlistsSummary}
+
+Return strict JSON only. No markdown, no code fences. The format must be:
+{"reply":"natural language reply for the listener","plan":{"mode":"keep_queue|append_queue|replace_queue","title":"plan title","reason":"why this queue works","tracks":[{"sourcePlaylistId":"playlist id","sourceTrackId":"track id","title":"track title","artist":"artist","album":"album","durationMs":0,"positionIndex":0}]}}
+
+Rules:
+- keep_queue: keep the current queue unchanged, tracks may be empty
+- append_queue: append tracks to the current queue, tracks must contain at least 1 item
+- replace_queue: replace the current queue entirely, tracks must contain at least 1 item
+
+If you should not change the queue yet, return:
+{"reply":"natural language reply for the listener","plan":null}
+`;
+};
+
+const extractJsonObject = (raw: string) => {
+  const trimmed = raw.trim();
+
+  if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+    return trimmed;
+  }
+
+  const start = trimmed.indexOf("{");
+  const end = trimmed.lastIndexOf("}");
+
+  if (start === -1 || end === -1 || end <= start) {
+    return "";
+  }
+
+  return trimmed.slice(start, end + 1);
+};
+
+const normalizeStructuredReply = (rawContent: string, request: ChatRequest) => {
+  if (!request.libraryContext || request.libraryContext.playlists.length === 0) {
+    return {
+      content: rawContent,
+      plan: null as null | {
+        mode: "keep_queue" | "append_queue" | "replace_queue";
+        title: string;
+        reason: string;
+        tracks: ChatTrack[];
+      }
+    };
+  }
+
+  const jsonCandidate = extractJsonObject(rawContent);
+
+  if (!jsonCandidate) {
+    return {
+      content: rawContent,
+      plan: null
+    };
+  }
+
+  let decoded: unknown;
+
+  try {
+    decoded = JSON.parse(jsonCandidate);
+  } catch {
+    return {
+      content: rawContent,
+      plan: null
+    };
+  }
+
+  const parsed = structuredReplySchema.safeParse(decoded);
+
+  if (!parsed.success) {
+    return {
+      content: rawContent,
+      plan: null
+    };
+  }
+
+  return {
+    content: parsed.data.reply,
+    plan: parsed.data.plan || null
+  };
 };
 
 const callOpenAiCompatible = async (
@@ -162,10 +388,12 @@ export const generateChatReply = async (input: unknown) => {
   }
 
   if (config.provider === "anthropic") {
-    const content = await callAnthropic(config, request);
+    const rawContent = await callAnthropic(config, request);
+    const normalized = normalizeStructuredReply(rawContent, request);
 
     return {
-      content,
+      content: normalized.content,
+      plan: normalized.plan,
       provider: config.provider,
       model: config.model
     };
@@ -174,15 +402,17 @@ export const generateChatReply = async (input: unknown) => {
   const messages: ChatMessage[] = [
     {
       role: "system",
-      content: systemPrompts[request.language]
+      content: `${systemPrompts[request.language]}${buildLibraryPrompt(request)}`
     },
     ...request.messages
   ];
 
-  const content = await callOpenAiCompatible(config.provider, config, messages);
+  const rawContent = await callOpenAiCompatible(config.provider, config, messages);
+  const normalized = normalizeStructuredReply(rawContent, request);
 
   return {
-    content,
+    content: normalized.content,
+    plan: normalized.plan,
     provider: config.provider,
     model: config.model
   };

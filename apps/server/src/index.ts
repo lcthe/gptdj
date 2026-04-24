@@ -225,6 +225,42 @@ const mapWithConcurrency = async <TInput, TOutput>(
   return results;
 };
 
+const buildChatLibraryContext = async (session: Awaited<ReturnType<typeof getNeteaseSession>>) => {
+  if (!session) {
+    return undefined;
+  }
+
+  const playlists = await listPersistedSourcePlaylists("netease", String(session.profile.uid));
+  const summarizedPlaylists = await Promise.all(
+    playlists.slice(0, 6).map(async (playlist) => {
+      const details = await listPersistedPlaylistTracks(playlist.sourcePlaylistId);
+
+      return {
+        sourcePlaylistId: playlist.sourcePlaylistId,
+        title: playlist.title,
+        trackCount: playlist.trackCount,
+        tracks: (details?.tracks || []).slice(0, 12).map((track) => ({
+          sourcePlaylistId: playlist.sourcePlaylistId,
+          sourceTrackId: String(track.sourceTrackId),
+          title: track.title,
+          artist: track.artist || "",
+          album: track.album || "",
+          durationMs: track.durationMs || 0,
+          positionIndex: track.positionIndex
+        }))
+      };
+    })
+  );
+
+  return {
+    profile: {
+      uid: session.profile.uid,
+      nickname: session.profile.nickname
+    },
+    playlists: summarizedPlaylists
+  };
+};
+
 const runNeteasePlaylistSyncJob = async (
   jobId: string,
   cookie: string,
@@ -358,7 +394,18 @@ app.post("/api/chat", async (request, reply) => {
   }
 
   try {
-    const result = await generateChatReply(parsed.data);
+    const sessionId = getRequestSessionId(request);
+    const session = sessionId ? await getNeteaseSession(sessionId) : null;
+    const libraryContext = await buildChatLibraryContext(session);
+    const result = await generateChatReply({
+      ...parsed.data,
+      libraryContext: libraryContext
+        ? {
+            ...libraryContext,
+            currentQueue: parsed.data.libraryContext?.currentQueue || []
+          }
+        : parsed.data.libraryContext
+    });
 
     return {
       ok: true,
@@ -366,6 +413,7 @@ app.post("/api/chat", async (request, reply) => {
         role: "assistant",
         content: result.content
       },
+      plan: result.plan || null,
       provider: result.provider,
       model: result.model
     };

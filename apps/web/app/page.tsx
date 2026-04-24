@@ -22,6 +22,20 @@ type ChatApiResponse = {
     role: "assistant";
     content: string;
   };
+  plan?: {
+    mode: "keep_queue" | "append_queue" | "replace_queue";
+    title: string;
+    reason: string;
+    tracks: Array<{
+      sourcePlaylistId?: string;
+      sourceTrackId: string;
+      title: string;
+      artist: string;
+      album: string;
+      durationMs: number;
+      positionIndex?: number;
+    }>;
+  } | null;
   error?: string;
 };
 
@@ -192,7 +206,7 @@ const copy = {
     subtitle: "Player on top, chat below, and supporting tools on the right.",
     nowPlaying: "Now Playing",
     queue: "Up Next",
-    inputPlaceholder: "Tell the DJ what you want to hear...",
+    inputPlaceholder: "Say something to the GJ...",
     assistantMeta: "AI DJ",
     userMeta: "Listener",
     sending: "Claudio is preparing the next response...",
@@ -257,7 +271,7 @@ const copy = {
     subtitle: "上面是播放器，下面是聊天，右边放其他内容。",
     nowPlaying: "当前播放",
     queue: "下一首",
-    inputPlaceholder: "告诉 DJ 你想听什么...",
+    inputPlaceholder: "Say something to the GJ...",
     assistantMeta: "AI DJ",
     userMeta: "听众",
     sending: "Claudio 正在准备下一条回复...",
@@ -475,6 +489,43 @@ const formatPlaybackTime = (seconds: number) => {
 
 const formatDurationMs = (durationMs: number) => {
   return formatPlaybackTime(Math.max(0, durationMs) / 1000);
+};
+
+const mapPlannedTracksToQueue = (tracks: NonNullable<ChatApiResponse["plan"]>["tracks"], language: Language): QueueItem[] => {
+  return tracks.map((track, index) => ({
+    id: String(track.sourceTrackId),
+    title: track.title,
+    artist: track.artist || (language === "zh" ? "未知艺术家" : "Unknown artist"),
+    duration: formatDurationMs(track.durationMs),
+    state: index === 0 ? (language === "zh" ? "播放中" : "Playing") : language === "zh" ? "已入队" : "Queued",
+    audioUrl: demoAudioPool[index % demoAudioPool.length]
+  }));
+};
+
+const composeAssistantReply = (
+  language: Language,
+  reply: string,
+  plan?: ChatApiResponse["plan"] | null
+) => {
+  if (!plan?.reason) {
+    return reply;
+  }
+
+  const reasonLabel = language === "zh" ? "排歌原因" : "Why this plan";
+  const actionLabel =
+    plan.mode === "append_queue"
+      ? language === "zh"
+        ? "追加到队列"
+        : "Append to queue"
+      : plan.mode === "keep_queue"
+        ? language === "zh"
+          ? "保留当前队列"
+          : "Keep current queue"
+        : language === "zh"
+          ? "替换当前队列"
+          : "Replace current queue";
+
+  return `${reply}\n\n${plan.title} · ${actionLabel}\n${reasonLabel}：${plan.reason}`;
 };
 
 const createUiMessage = (
@@ -1398,10 +1449,28 @@ export default function HomePage() {
       const response = await fetch(`${apiBaseUrl}/api/chat`, {
         method: "POST",
         headers: {
-          "Content-Type": "application/json"
+          "Content-Type": "application/json",
+          ...getNeteaseSessionHeaders()
         },
         body: JSON.stringify({
           language,
+          libraryContext: {
+            currentQueue: queue.map((item) => ({
+              title: item.title,
+              artist: item.artist,
+              duration: item.duration,
+              state: item.state
+            })),
+            currentPlayback: currentTrack
+              ? {
+                  title: currentTrack.title,
+                  artist: currentTrack.artist,
+                  duration: currentTrack.duration,
+                  isPlaying,
+                  currentTime: formatPlaybackTime(currentPlaybackTime)
+                }
+              : undefined
+          },
           messages: nextMessages.map((item) => ({
             role: item.role,
             content: item.body
@@ -1417,8 +1486,36 @@ export default function HomePage() {
 
       setChatMessages((current) => [
         ...current,
-        createUiMessage("assistant", language, data.message!.content, `assistant-${Date.now()}`)
+        createUiMessage(
+          "assistant",
+          language,
+          composeAssistantReply(language, data.message!.content, data.plan),
+          `assistant-${Date.now()}`
+        )
       ]);
+
+      if (data.plan?.mode === "replace_queue" && data.plan.tracks.length > 0) {
+        const nextQueue = mapPlannedTracksToQueue(data.plan.tracks, language);
+
+        setPlayerQueue(nextQueue);
+        setPlayerQueueSourcePlaylistId(data.plan.tracks[0]?.sourcePlaylistId || null);
+        shouldAutoPlayRef.current = true;
+        setCurrentTrackIndex(0);
+        setIsPlaying(true);
+        setPlayerError("");
+      } else if (data.plan?.mode === "append_queue" && data.plan.tracks.length > 0) {
+        const appendedQueue = mapPlannedTracksToQueue(data.plan.tracks, language);
+
+        setPlayerQueue((current) => [...current, ...appendedQueue]);
+
+        if (queue.length === 0) {
+          setPlayerQueueSourcePlaylistId(data.plan.tracks[0]?.sourcePlaylistId || null);
+          shouldAutoPlayRef.current = true;
+          setCurrentTrackIndex(0);
+          setIsPlaying(true);
+          setPlayerError("");
+        }
+      }
     } catch (error) {
       setChatError(error instanceof Error ? error.message : String(text.chatError));
     } finally {
