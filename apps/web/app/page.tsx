@@ -51,6 +51,16 @@ type NeteaseQrCheckResponse = {
   error?: string;
 };
 
+type NeteaseLoginStatusResponse = {
+  ok: boolean;
+  profile?: {
+    uid: number;
+    nickname: string;
+    avatarUrl: string;
+  };
+  error?: string;
+};
+
 type NeteasePlaylist = {
   id: number;
   name: string;
@@ -194,7 +204,8 @@ const copy = {
     sidebarTitle: "Other",
     neteaseTitle: "NetEase Cloud Music",
     neteaseHint: "Scan to connect your account and load your own playlists.",
-    neteaseConnect: "Connect",
+    neteaseConnect: "QR Login",
+    neteaseCookieLogin: "Cookie Login",
     neteaseRefresh: "Refresh QR",
     neteaseQrGenerating: "Generating QR code...",
     neteaseWaiting: "Waiting for scan...",
@@ -223,6 +234,12 @@ const copy = {
     neteaseImportEmpty: "Choose at least one playlist before importing.",
     neteaseImportReady: "Connected. Choose playlists to import.",
     neteaseLibrarySummary: "Library has",
+    neteaseCookieTitle: "Paste login cookie",
+    neteaseCookieHint: "Use a valid NetEase Cloud Music cookie from a browser where you are already logged in.",
+    neteaseCookiePlaceholder: "MUSIC_U=...; __csrf=...;",
+    neteaseCookieSubmit: "Use Cookie",
+    neteaseCookieCancel: "Cancel",
+    neteaseCookieInvalid: "Cookie login failed. Please check whether the cookie is complete and still valid.",
     sidebarHot: "Hot Picks",
     sidebarScene: "Scenes",
     sidebarTools: "Quick Actions",
@@ -252,7 +269,8 @@ const copy = {
     sidebarTitle: "其他",
     neteaseTitle: "网易云音乐",
     neteaseHint: "扫码连接你的账号，然后加载你自己的歌单。",
-    neteaseConnect: "开始连接",
+    neteaseConnect: "二维码登录",
+    neteaseCookieLogin: "Cookie 登录",
     neteaseRefresh: "刷新二维码",
     neteaseQrGenerating: "生成二维码中...",
     neteaseWaiting: "等待扫码中...",
@@ -281,6 +299,12 @@ const copy = {
     neteaseImportEmpty: "请至少选择一个歌单再导入。",
     neteaseImportReady: "已连接，请先选择要导入的歌单。",
     neteaseLibrarySummary: "库中已有",
+    neteaseCookieTitle: "粘贴登录 Cookie",
+    neteaseCookieHint: "把你已登录网易云音乐浏览器里的完整 Cookie 粘贴进来即可登录。",
+    neteaseCookiePlaceholder: "MUSIC_U=...; __csrf=...;",
+    neteaseCookieSubmit: "使用 Cookie 登录",
+    neteaseCookieCancel: "取消",
+    neteaseCookieInvalid: "Cookie 登录失败，请检查是否完整且仍然有效。",
     sidebarHot: "热门推荐",
     sidebarScene: "场景模式",
     sidebarTools: "快捷操作",
@@ -532,6 +556,9 @@ export default function HomePage() {
   const [neteaseImportSelection, setNeteaseImportSelection] = useState<number[]>([]);
   const [neteaseImportOpen, setNeteaseImportOpen] = useState(false);
   const [neteaseImportSubmitting, setNeteaseImportSubmitting] = useState(false);
+  const [neteaseCookieLoginOpen, setNeteaseCookieLoginOpen] = useState(false);
+  const [neteaseCookieInput, setNeteaseCookieInput] = useState("");
+  const [neteaseCookieSubmitting, setNeteaseCookieSubmitting] = useState(false);
   const [neteaseSyncSummary, setNeteaseSyncSummary] = useState<{
     playlistCount: number;
     trackCount: number;
@@ -960,6 +987,8 @@ export default function HomePage() {
     setNeteaseImportSelection([]);
     setNeteaseImportOpen(false);
     setNeteaseImportSubmitting(false);
+    setNeteaseCookieLoginOpen(false);
+    setNeteaseCookieInput("");
     setNeteaseSyncSummary(null);
     setNeteaseSyncJobId("");
     setNeteaseSyncWarnings([]);
@@ -1076,6 +1105,47 @@ export default function HomePage() {
     );
   };
 
+  const submitNeteaseCookieLogin = async () => {
+    const cookie = neteaseCookieInput.trim();
+
+    if (!cookie) {
+      setNeteaseError(String(text.neteaseCookieInvalid));
+      return;
+    }
+
+    setNeteaseCookieSubmitting(true);
+    setNeteaseError("");
+    setNeteaseStatus(String(text.neteaseCookieSubmit));
+    setNeteaseQrVisible(false);
+    setNeteaseQrImage("");
+    setNeteaseKey("");
+
+    try {
+      const statusResponse = await fetch(`${apiBaseUrl}/api/netease/login/status`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ cookie })
+      });
+      const statusData = (await statusResponse.json()) as NeteaseLoginStatusResponse;
+
+      if (!statusResponse.ok || !statusData.ok || !statusData.profile) {
+        throw new Error(statusData.error || String(text.neteaseCookieInvalid));
+      }
+
+      setNeteaseCookie(cookie);
+      await loadNeteasePlaylists(cookie);
+      setNeteaseCookieLoginOpen(false);
+      setNeteaseCookieInput("");
+    } catch (error) {
+      setNeteaseStatus("");
+      setNeteaseError(error instanceof Error ? error.message : String(text.neteaseCookieInvalid));
+    } finally {
+      setNeteaseCookieSubmitting(false);
+    }
+  };
+
   const startNeteaseQrLogin = async () => {
     setNeteaseLoading(true);
     setNeteaseError("");
@@ -1088,6 +1158,8 @@ export default function HomePage() {
     setNeteaseImportSelection([]);
     setNeteaseImportOpen(false);
     setNeteaseImportSubmitting(false);
+    setNeteaseCookieLoginOpen(false);
+    setNeteaseCookieInput("");
     setNeteaseSyncSummary(null);
     setNeteaseSyncJobId("");
     setNeteaseSyncWarnings([]);
@@ -1446,6 +1518,14 @@ export default function HomePage() {
                     <div className="gptdj-account-actions">
                       <button className="gptdj-tool-btn gptdj-tool-btn-compact" onClick={startNeteaseQrLogin} type="button">
                         {neteaseQrVisible && neteaseQrImage ? text.neteaseRefresh : text.neteaseConnect}
+                      </button>
+
+                      <button
+                        className="gptdj-tool-btn gptdj-tool-btn-compact"
+                        onClick={() => setNeteaseCookieLoginOpen(true)}
+                        type="button"
+                      >
+                        {text.neteaseCookieLogin}
                       </button>
 
                       {neteaseProfile && neteaseAvailablePlaylists.length > 0 ? (
@@ -1810,6 +1890,48 @@ export default function HomePage() {
                 type="button"
               >
                 {text.neteaseImportConfirm}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {neteaseCookieLoginOpen ? (
+        <div className="gptdj-modal-backdrop" role="presentation">
+          <div aria-modal="true" className="gptdj-modal-card" role="dialog">
+            <div className="gptdj-modal-head">
+              <div>
+                <p className="gptdj-side-eyebrow">{text.neteaseTitle}</p>
+                <h3 className="gptdj-modal-title">{text.neteaseCookieTitle}</h3>
+                <p className="theme-text-secondary text-sm leading-7">{text.neteaseCookieHint}</p>
+              </div>
+            </div>
+
+            <div className="gptdj-cookie-login-body">
+              <textarea
+                className="radio-input gptdj-cookie-textarea"
+                onChange={(event) => setNeteaseCookieInput(event.target.value)}
+                placeholder={String(text.neteaseCookiePlaceholder)}
+                rows={6}
+                value={neteaseCookieInput}
+              />
+            </div>
+
+            <div className="gptdj-modal-actions">
+              <button
+                className="gptdj-tool-btn gptdj-tool-btn-compact"
+                onClick={() => setNeteaseCookieLoginOpen(false)}
+                type="button"
+              >
+                {text.neteaseCookieCancel}
+              </button>
+              <button
+                className="gptdj-tool-btn gptdj-tool-btn-compact"
+                disabled={neteaseCookieSubmitting}
+                onClick={() => void submitNeteaseCookieLogin()}
+                type="button"
+              >
+                {text.neteaseCookieSubmit}
               </button>
             </div>
           </div>

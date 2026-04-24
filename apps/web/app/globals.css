@@ -1434,6 +1434,19 @@ html[data-theme="day"] .theme-chat-composer {
   padding-right: 4px;
 }
 
+.gptdj-cookie-login-body {
+  min-height: 0;
+}
+
+.gptdj-cookie-textarea {
+  display: block;
+  width: 100%;
+  min-height: 148px;
+  box-sizing: border-box;
+  resize: vertical;
+  line-height: 1.7;
+}
+
 .gptdj-modal-option {
   display: flex;
   align-items: flex-start;
