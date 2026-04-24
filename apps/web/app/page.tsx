@@ -26,16 +26,12 @@ type ChatApiResponse = {
 };
 
 type QueueItem = {
+  id?: string;
   title: string;
   artist: string;
   duration: string;
   state: string;
   audioUrl: string;
-};
-
-type SideItem = {
-  title: string;
-  desc: string;
 };
 
 type NeteaseQrStartResponse = {
@@ -115,7 +111,14 @@ type NeteasePlaylistsResponse = {
       trackCount: number;
     };
     error?: string;
-  };
+  } | null;
+  error?: string;
+};
+
+type NeteaseSyncStartResponse = {
+  ok: boolean;
+  selectedPlaylistCount?: number;
+  syncJob?: NeteasePlaylistsResponse["syncJob"];
   error?: string;
 };
 
@@ -193,6 +196,7 @@ const copy = {
     neteaseHint: "Scan to connect your account and load your own playlists.",
     neteaseConnect: "Connect",
     neteaseRefresh: "Refresh QR",
+    neteaseQrGenerating: "Generating QR code...",
     neteaseWaiting: "Waiting for scan...",
     neteaseAuthorized: "Authorized, syncing playlists...",
     neteaseConnected: "Connected",
@@ -209,6 +213,16 @@ const copy = {
     neteaseSyncFailed: "Playlist sync failed. Please try again.",
     neteaseTracksPending: "Playlist details are still syncing. Please wait a moment.",
     neteaseLogout: "Disconnect",
+    neteaseImportSelect: "Choose Playlists",
+    neteaseImportTitle: "Choose playlists to import",
+    neteaseImportHint: "Import only what you need right now. You can always come back for more later.",
+    neteaseImportConfirm: "Import Selected",
+    neteaseImportCancel: "Cancel",
+    neteaseImportAll: "Select All",
+    neteaseImportClear: "Clear",
+    neteaseImportEmpty: "Choose at least one playlist before importing.",
+    neteaseImportReady: "Connected. Choose playlists to import.",
+    neteaseLibrarySummary: "Library has",
     sidebarHot: "Hot Picks",
     sidebarScene: "Scenes",
     sidebarTools: "Quick Actions",
@@ -240,6 +254,7 @@ const copy = {
     neteaseHint: "扫码连接你的账号，然后加载你自己的歌单。",
     neteaseConnect: "开始连接",
     neteaseRefresh: "刷新二维码",
+    neteaseQrGenerating: "生成二维码中...",
     neteaseWaiting: "等待扫码中...",
     neteaseAuthorized: "已授权，正在同步歌单...",
     neteaseConnected: "已连接",
@@ -256,6 +271,16 @@ const copy = {
     neteaseSyncFailed: "歌单同步失败，请稍后重试。",
     neteaseTracksPending: "歌单详情还在同步中，请稍等一下。",
     neteaseLogout: "退出登录",
+    neteaseImportSelect: "选择导入歌单",
+    neteaseImportTitle: "选择要导入的歌单",
+    neteaseImportHint: "先导入你现在需要的歌单，之后还可以继续补导。",
+    neteaseImportConfirm: "导入已选歌单",
+    neteaseImportCancel: "取消",
+    neteaseImportAll: "全选",
+    neteaseImportClear: "清空",
+    neteaseImportEmpty: "请至少选择一个歌单再导入。",
+    neteaseImportReady: "已连接，请先选择要导入的歌单。",
+    neteaseLibrarySummary: "库中已有",
     sidebarHot: "热门推荐",
     sidebarScene: "场景模式",
     sidebarTools: "快捷操作",
@@ -316,32 +341,11 @@ const queueData: Record<Language, QueueItem[]> = {
   ]
 };
 
-const sideData: Record<Language, { hot: SideItem[]; scene: SideItem[] }> = {
-  en: {
-    hot: [
-      { title: "Low-Lyric Focus Mix", desc: "Calm build for reading and coding." },
-      { title: "Midnight Console", desc: "A darker blend for deep night sessions." },
-      { title: "Soft Pulse Morning", desc: "Gentle rhythm for waking up." }
-    ],
-    scene: [
-      { title: "Study", desc: "Steady pacing with fewer vocals." },
-      { title: "Work", desc: "Sharper rhythm for daytime focus." },
-      { title: "Sleep", desc: "Slow transition and softer energy." }
-    ]
-  },
-  zh: {
-    hot: [
-      { title: "低歌词专注流", desc: "适合阅读和编码，节奏平稳往上走。" },
-      { title: "午夜控制台", desc: "更偏夜色氛围，适合深夜沉浸。" },
-      { title: "晨光轻脉冲", desc: "醒脑但不吵，适合慢慢进入状态。" }
-    ],
-    scene: [
-      { title: "学习", desc: "更稳的速度，更少的人声。" },
-      { title: "工作", desc: "白天效率向，节奏更利落。" },
-      { title: "睡前", desc: "更柔和的过渡和更低的能量。" }
-    ]
-  }
-};
+const demoAudioPool = [
+  "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
+  "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3",
+  "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3"
+];
 
 const initialChat = {
   en: [
@@ -445,6 +449,10 @@ const formatPlaybackTime = (seconds: number) => {
   return `${String(minutes).padStart(2, "0")}:${String(remainingSeconds).padStart(2, "0")}`;
 };
 
+const formatDurationMs = (durationMs: number) => {
+  return formatPlaybackTime(Math.max(0, durationMs) / 1000);
+};
+
 const createUiMessage = (
   role: ChatRole,
   language: Language,
@@ -495,6 +503,7 @@ const getPlayerAudioUrl = (audioUrl: string) => {
 
 export default function HomePage() {
   const waveformRef = useRef<HTMLDivElement>(null);
+  const chatStageRef = useRef<HTMLDivElement>(null);
   const waveSurferRef = useRef<WaveSurfer | null>(null);
   const waveIsReadyRef = useRef(false);
   const shouldAutoPlayRef = useRef(false);
@@ -506,6 +515,7 @@ export default function HomePage() {
   const [chatError, setChatError] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [chatStarted, setChatStarted] = useState(false);
+  const [chatStageHeight, setChatStageHeight] = useState<number | null>(null);
   const [neteaseKey, setNeteaseKey] = useState("");
   const [neteaseQrImage, setNeteaseQrImage] = useState("");
   const [neteaseStatus, setNeteaseStatus] = useState("");
@@ -518,6 +528,10 @@ export default function HomePage() {
     avatarUrl: string;
   } | null>(null);
   const [neteasePlaylists, setNeteasePlaylists] = useState<NeteasePlaylist[]>([]);
+  const [neteaseAvailablePlaylists, setNeteaseAvailablePlaylists] = useState<NeteasePlaylist[]>([]);
+  const [neteaseImportSelection, setNeteaseImportSelection] = useState<number[]>([]);
+  const [neteaseImportOpen, setNeteaseImportOpen] = useState(false);
+  const [neteaseImportSubmitting, setNeteaseImportSubmitting] = useState(false);
   const [neteaseSyncSummary, setNeteaseSyncSummary] = useState<{
     playlistCount: number;
     trackCount: number;
@@ -529,6 +543,8 @@ export default function HomePage() {
   const [playlistTracksLoading, setPlaylistTracksLoading] = useState(false);
   const [neteaseSyncJobId, setNeteaseSyncJobId] = useState("");
   const [neteaseSyncWarnings, setNeteaseSyncWarnings] = useState<NeteaseSyncWarning[]>([]);
+  const [playerQueue, setPlayerQueue] = useState<QueueItem[]>(queueData.zh);
+  const [playerQueueSourcePlaylistId, setPlayerQueueSourcePlaylistId] = useState<string | null>(null);
   const [currentTrackIndex, setCurrentTrackIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentPlaybackTime, setCurrentPlaybackTime] = useState(0);
@@ -568,16 +584,89 @@ export default function HomePage() {
     }
   }, [chatStarted, language, theme]);
 
+  useEffect(() => {
+    const stage = chatStageRef.current;
+
+    if (!stage) {
+      return;
+    }
+
+    const frame = window.requestAnimationFrame(() => {
+      stage.scrollTop = stage.scrollHeight;
+    });
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+    };
+  }, [chatMessages.length, chatError, isSending]);
+
+  useEffect(() => {
+    const stage = chatStageRef.current;
+
+    if (!stage) {
+      return;
+    }
+
+    const measureStageHeight = () => {
+      const items = Array.from(stage.children) as HTMLElement[];
+      const visibleItems = items.slice(-2);
+      const styles = window.getComputedStyle(stage);
+      const gap = Number.parseFloat(styles.rowGap || styles.gap || "0") || 0;
+      const paddingTop = Number.parseFloat(styles.paddingTop || "0") || 0;
+      const paddingBottom = Number.parseFloat(styles.paddingBottom || "0") || 0;
+      const contentHeight =
+        visibleItems.reduce((total, item) => total + item.offsetHeight, 0) +
+        gap * Math.max(0, visibleItems.length - 1) +
+        paddingTop +
+        paddingBottom;
+
+      if (contentHeight > 0) {
+        setChatStageHeight(Math.min(Math.max(Math.ceil(contentHeight), 180), 420));
+      }
+    };
+
+    const frame = window.requestAnimationFrame(measureStageHeight);
+    window.addEventListener("resize", measureStageHeight);
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", measureStageHeight);
+    };
+  }, [chatMessages, chatError, isSending]);
+
   const text = copy[language];
-  const queue = queueData[language];
+  const queue = playerQueue;
   const currentTrack = queue[currentTrackIndex] || queue[0];
-  const sidePanels = sideData[language];
-  const toolItems = text.tools as string[];
   const sendingMessage = useMemo(
     () => createUiMessage("assistant", language, String(text.sending), "sending"),
     [language, text.sending]
   );
   const neteaseSyncInProgress = Boolean(neteaseSyncJobId);
+  const neteaseLibrarySummary = neteaseSyncSummary
+    ? language === "zh"
+      ? `${String(text.neteaseLibrarySummary)} ${neteaseSyncSummary.playlistCount} 个歌单，${neteaseSyncSummary.trackCount} 首歌曲`
+      : `${String(text.neteaseLibrarySummary)} ${neteaseSyncSummary.playlistCount} playlists, ${neteaseSyncSummary.trackCount} tracks`
+    : "";
+  const restoreNeteaseSession = async (sessionId: string) => {
+    const response = await fetch(`${apiBaseUrl}/api/netease/session/${sessionId}`, {
+      headers: getNeteaseSessionHeaders()
+    });
+    const data = (await response.json()) as NeteaseSessionRestoreResponse;
+
+    if (!response.ok || !data.ok || !data.profile) {
+      throw new Error(data.error || "Failed to restore NetEase session");
+    }
+
+    setNeteaseProfile(data.profile);
+    setNeteasePlaylists(data.playlists || []);
+    setNeteaseSyncSummary(data.persisted || null);
+    setNeteaseSyncJobId(data.syncJob?.id || "");
+    setNeteaseStatus(
+      data.syncJob
+        ? `${String(text.neteaseSyncingProgress)} ${data.syncJob.processedPlaylists}/${data.syncJob.totalPlaylists}`
+        : String(text.neteaseConnected)
+    );
+  };
 
   useEffect(() => {
     const sessionId = getBrowserCookie(neteaseSessionCookieName);
@@ -590,28 +679,11 @@ export default function HomePage() {
 
     const restoreSession = async () => {
       try {
-        const response = await fetch(`${apiBaseUrl}/api/netease/session/${sessionId}`, {
-          headers: getNeteaseSessionHeaders()
-        });
-        const data = (await response.json()) as NeteaseSessionRestoreResponse;
-
-        if (!response.ok || !data.ok || !data.profile) {
-          throw new Error(data.error || "Failed to restore NetEase session");
-        }
-
         if (cancelled) {
           return;
         }
 
-        setNeteaseProfile(data.profile);
-        setNeteasePlaylists(data.playlists || []);
-        setNeteaseSyncSummary(data.persisted || null);
-        setNeteaseSyncJobId(data.syncJob?.id || "");
-        setNeteaseStatus(
-          data.syncJob
-            ? `${String(text.neteaseSyncingProgress)} ${data.syncJob.processedPlaylists}/${data.syncJob.totalPlaylists}`
-            : String(text.neteaseConnected)
-        );
+        await restoreNeteaseSession(sessionId);
       } catch {
         if (!cancelled) {
           clearBrowserCookie(neteaseSessionCookieName);
@@ -633,6 +705,14 @@ export default function HomePage() {
 
     clearBrowserCookie(neteaseSessionCookieName);
   }, [neteaseProfile]);
+
+  useEffect(() => {
+    if (playerQueueSourcePlaylistId) {
+      return;
+    }
+
+    setPlayerQueue(queueData[language]);
+  }, [language, playerQueueSourcePlaylistId]);
 
   useEffect(() => {
     if (currentTrackIndex >= queue.length) {
@@ -831,6 +911,33 @@ export default function HomePage() {
     setVolume(Math.max(0, Math.min(1, nextVolume)));
   };
 
+  const mapPersistedTracksToQueue = (tracks: PersistedPlaylistTrack[]): QueueItem[] => {
+    return tracks.map((track, index) => ({
+      id: String(track.sourceTrackId),
+      title: track.title,
+      artist: track.artist || (language === "zh" ? "未知艺术家" : "Unknown artist"),
+      duration: formatDurationMs(track.durationMs),
+      state: index === 0 ? String(text.queueStateLive) : String(text.queueStateQueued),
+      // Temporary playback bridge: keep imported metadata, but route audio through demo sources until real media URLs exist.
+      audioUrl: demoAudioPool[index % demoAudioPool.length]
+    }));
+  };
+
+  const playPersistedPlaylistTrack = (tracks: PersistedPlaylistTrack[], trackIndex: number, sourcePlaylistId: string) => {
+    const nextQueue = mapPersistedTracksToQueue(tracks);
+
+    if (nextQueue.length === 0) {
+      return;
+    }
+
+    setPlayerQueue(nextQueue);
+    setPlayerQueueSourcePlaylistId(sourcePlaylistId);
+    shouldAutoPlayRef.current = true;
+    setCurrentTrackIndex(Math.max(0, Math.min(trackIndex, nextQueue.length - 1)));
+    setIsPlaying(true);
+    setPlayerError("");
+  };
+
   const logoutNetease = async () => {
     const sessionId = getBrowserCookie(neteaseSessionCookieName);
 
@@ -849,6 +956,10 @@ export default function HomePage() {
     setNeteaseCookie("");
     setNeteaseProfile(null);
     setNeteasePlaylists([]);
+    setNeteaseAvailablePlaylists([]);
+    setNeteaseImportSelection([]);
+    setNeteaseImportOpen(false);
+    setNeteaseImportSubmitting(false);
     setNeteaseSyncSummary(null);
     setNeteaseSyncJobId("");
     setNeteaseSyncWarnings([]);
@@ -860,6 +971,10 @@ export default function HomePage() {
     setNeteaseQrVisible(false);
     setNeteaseQrImage("");
     setNeteaseKey("");
+    setPlayerQueue(queueData[language]);
+    setPlayerQueueSourcePlaylistId(null);
+    setCurrentTrackIndex(0);
+    setIsPlaying(false);
   };
 
   const loadNeteasePlaylists = async (cookie: string) => {
@@ -881,14 +996,18 @@ export default function HomePage() {
       setBrowserCookie(neteaseSessionCookieName, data.sessionId, 60 * 60 * 24 * 30);
     }
 
+    const availablePlaylists = data.playlists.map((item) => ({ ...item, sourcePlaylistId: String(item.id) }));
+
     setNeteaseProfile(data.profile);
-    setNeteasePlaylists(data.playlists.map((item) => ({ ...item, sourcePlaylistId: String(item.id) })));
+    setNeteaseAvailablePlaylists(availablePlaylists);
+    setNeteaseImportSelection(availablePlaylists.map((item) => item.id));
     setNeteaseSyncSummary(data.syncJob?.persisted || null);
     setNeteaseSyncWarnings(data.syncJob?.warnings || []);
     setNeteaseSyncJobId(data.syncJob?.id || "");
     setNeteaseQrVisible(false);
     setNeteaseQrImage("");
     setNeteaseKey("");
+    setNeteaseImportOpen(true);
 
     if (data.syncJob?.status === "completed") {
       setNeteaseStatus(String(text.neteaseConnected));
@@ -907,19 +1026,68 @@ export default function HomePage() {
       setNeteaseStatus(`${String(text.neteaseSyncingProgress)} ${data.syncJob.processedPlaylists}/${data.syncJob.totalPlaylists}`);
       setNeteaseError("");
     } else {
-      setNeteaseStatus(String(text.neteaseConnected));
+      setNeteaseStatus(String(text.neteaseImportReady));
       setNeteaseError("");
     }
+  };
+
+  const startSelectedNeteaseSync = async () => {
+    if (neteaseImportSelection.length === 0) {
+      setNeteaseError(String(text.neteaseImportEmpty));
+      return;
+    }
+
+    setNeteaseImportSubmitting(true);
+    setNeteaseError("");
+
+    try {
+      const response = await fetch(`${apiBaseUrl}/api/netease/sync`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...getNeteaseSessionHeaders()
+        },
+        body: JSON.stringify({
+          playlistIds: neteaseImportSelection
+        })
+      });
+      const data = (await response.json()) as NeteaseSyncStartResponse;
+
+      if (!response.ok || !data.ok || !data.syncJob) {
+        throw new Error(data.error || "Failed to start NetEase sync");
+      }
+
+      setNeteaseSyncJobId(data.syncJob.id);
+      setNeteaseSyncWarnings(data.syncJob.warnings || []);
+      setNeteaseStatus(`${String(text.neteaseSyncingProgress)} ${data.syncJob.processedPlaylists}/${data.syncJob.totalPlaylists}`);
+      setNeteaseImportOpen(false);
+    } catch (error) {
+      setNeteaseError(
+        formatNeteaseUiError(language, "sync", error instanceof Error ? error.message : undefined)
+      );
+    } finally {
+      setNeteaseImportSubmitting(false);
+    }
+  };
+
+  const toggleNeteaseImportSelection = (playlistId: number) => {
+    setNeteaseImportSelection((current) =>
+      current.includes(playlistId) ? current.filter((id) => id !== playlistId) : [...current, playlistId]
+    );
   };
 
   const startNeteaseQrLogin = async () => {
     setNeteaseLoading(true);
     setNeteaseError("");
-    setNeteaseStatus(String(text.neteaseWaiting));
+    setNeteaseStatus(String(text.neteaseQrGenerating));
     setNeteaseCookie("");
     clearBrowserCookie(neteaseSessionCookieName);
     setNeteaseProfile(null);
     setNeteasePlaylists([]);
+    setNeteaseAvailablePlaylists([]);
+    setNeteaseImportSelection([]);
+    setNeteaseImportOpen(false);
+    setNeteaseImportSubmitting(false);
     setNeteaseSyncSummary(null);
     setNeteaseSyncJobId("");
     setNeteaseSyncWarnings([]);
@@ -940,6 +1108,7 @@ export default function HomePage() {
 
       setNeteaseKey(data.key);
       setNeteaseQrImage(data.qrImage);
+      setNeteaseStatus(String(text.neteaseWaiting));
     } catch (error) {
       setNeteaseError(
         formatNeteaseUiError(language, "connect", error instanceof Error ? error.message : undefined)
@@ -1085,6 +1254,16 @@ export default function HomePage() {
         }
 
         if (data.job.status === "completed") {
+          const sessionId = getBrowserCookie(neteaseSessionCookieName);
+
+          if (sessionId) {
+            try {
+              await restoreNeteaseSession(sessionId);
+            } catch {
+              // Ignore refresh failures here and keep the completed sync status visible.
+            }
+          }
+
           setNeteaseStatus(String(text.neteaseConnected));
           setNeteaseError(
             data.job.warnings.length > 0
@@ -1196,7 +1375,6 @@ export default function HomePage() {
                       {text.online}
                     </span>
                   </div>
-                  <p className="theme-text-subtle mt-1 text-sm">{text.subtitle}</p>
                 </div>
               </div>
 
@@ -1233,6 +1411,60 @@ export default function HomePage() {
                   >
                     {text.light}
                   </button>
+                </div>
+
+                <div className="gptdj-account-menu">
+                  <button
+                    aria-label={String(text.neteaseTitle)}
+                    className="gptdj-account-trigger"
+                    type="button"
+                  >
+                    {neteaseProfile?.avatarUrl ? (
+                      <img src={neteaseProfile.avatarUrl} alt={neteaseProfile.nickname} />
+                    ) : (
+                      <span>{neteaseProfile?.nickname?.slice(0, 1) || "GJ"}</span>
+                    )}
+                  </button>
+
+                  <div className="gptdj-account-popover">
+                    <div className="gptdj-account-popover-head">
+                      <p className="gptdj-side-eyebrow">{text.neteaseTitle}</p>
+                      {neteaseProfile ? (
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium">{neteaseProfile.nickname}</p>
+                          <p className="theme-text-secondary text-xs">UID {neteaseProfile.uid}</p>
+                        </div>
+                      ) : null}
+                    </div>
+
+                    {neteaseQrVisible && neteaseQrImage && !neteaseProfile ? (
+                      <div className="gptdj-netease-qr-wrap">
+                        <img className="gptdj-netease-qr" src={neteaseQrImage} alt="NetEase QR code" />
+                      </div>
+                    ) : null}
+
+                    <div className="gptdj-account-actions">
+                      <button className="gptdj-tool-btn gptdj-tool-btn-compact" onClick={startNeteaseQrLogin} type="button">
+                        {neteaseQrVisible && neteaseQrImage ? text.neteaseRefresh : text.neteaseConnect}
+                      </button>
+
+                      {neteaseProfile && neteaseAvailablePlaylists.length > 0 ? (
+                        <button className="gptdj-tool-btn gptdj-tool-btn-compact" onClick={() => setNeteaseImportOpen(true)} type="button">
+                          {text.neteaseImportSelect}
+                        </button>
+                      ) : null}
+
+                      {neteaseProfile ? (
+                        <button className="gptdj-tool-btn gptdj-tool-btn-compact" onClick={logoutNetease} type="button">
+                          {text.neteaseLogout}
+                        </button>
+                      ) : null}
+                    </div>
+
+                    {neteaseStatus ? <p className="theme-text-secondary text-xs">{neteaseStatus}</p> : null}
+                    {neteaseLibrarySummary ? <p className="theme-text-secondary text-xs">{neteaseLibrarySummary}</p> : null}
+                    {neteaseError ? <p className="gptdj-netease-error">{neteaseError}</p> : null}
+                  </div>
                 </div>
               </div>
             </div>
@@ -1344,14 +1576,11 @@ export default function HomePage() {
 
               <section className="chat-zone flex min-h-0 flex-1 flex-col px-4 py-5 sm:px-6 lg:px-8">
                 <div className="gptdj-chat-panel flex min-h-0 flex-1 flex-col">
-                  <div className="gptdj-chat-head">
-                    <div>
-                      <h3 className="text-xl font-semibold">{text.chatTitle}</h3>
-                      <p className="theme-text-subtle mt-1 text-sm">{text.chatHint}</p>
-                    </div>
-                  </div>
-
-                  <div className="gptdj-chat-stage">
+                  <div
+                    className="gptdj-chat-stage"
+                    ref={chatStageRef}
+                    style={chatStageHeight ? { height: `${chatStageHeight}px` } : undefined}
+                  >
                     {chatMessages.map((item) => (
                       <article key={item.id} className={`gptdj-chat-row ${item.role === "user" ? "gptdj-chat-row-user" : ""}`}>
                         <div className={`gptdj-chat-avatar ${item.role === "user" ? "gptdj-chat-avatar-user" : ""}`}>
@@ -1396,15 +1625,22 @@ export default function HomePage() {
                   </div>
 
                   <form className="gptdj-chat-composer" onSubmit={submitChat}>
-                    <textarea
-                      className="radio-input gptdj-chat-input"
-                      onChange={(event) => setChatInput(event.target.value)}
-                      placeholder={String(text.inputPlaceholder)}
-                      rows={3}
-                      value={chatInput}
-                    />
-                    <button className="gptdj-send-btn" disabled={isSending} type="submit">
-                      {text.sendLabel}
+                    <div className="gptdj-chat-input-shell">
+                      <textarea
+                        className="radio-input gptdj-chat-input"
+                        onChange={(event) => setChatInput(event.target.value)}
+                        placeholder={String(text.inputPlaceholder)}
+                        rows={1}
+                        value={chatInput}
+                      />
+                    </div>
+                    <button
+                      aria-label={String(text.sendLabel)}
+                      className="gptdj-send-btn"
+                      disabled={isSending}
+                      type="submit"
+                    >
+                      <span className="gptdj-send-icon" aria-hidden="true" />
                     </button>
                   </form>
                 </div>
@@ -1412,51 +1648,6 @@ export default function HomePage() {
             </div>
 
             <aside className="gptdj-sidebar theme-divider">
-              <div className="gptdj-side-section">
-                <p className="gptdj-side-eyebrow">{text.sidebarTitle}</p>
-                <h3 className="text-2xl font-semibold">{text.neteaseTitle}</h3>
-                <p className="theme-text-secondary text-sm leading-7">{text.neteaseHint}</p>
-                <div className="gptdj-netease-card">
-                  {neteaseProfile ? (
-                    <div className="gptdj-netease-profile">
-                      <div className="gptdj-netease-profile-main">
-                        <div className="gptdj-netease-avatar">
-                          {neteaseProfile.avatarUrl ? (
-                            <img src={neteaseProfile.avatarUrl} alt={neteaseProfile.nickname} />
-                          ) : (
-                            <span>{neteaseProfile.nickname.slice(0, 1) || "N"}</span>
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium">{neteaseProfile.nickname}</p>
-                          <p className="theme-text-secondary text-xs">UID {neteaseProfile.uid}</p>
-                        </div>
-                      </div>
-                      <button className="gptdj-tool-btn gptdj-tool-btn-compact" onClick={logoutNetease} type="button">
-                        {text.neteaseLogout}
-                      </button>
-                    </div>
-                  ) : neteaseQrVisible && neteaseQrImage ? (
-                    <div className="gptdj-netease-qr-wrap">
-                      <img className="gptdj-netease-qr" src={neteaseQrImage} alt="NetEase QR code" />
-                    </div>
-                  ) : null}
-
-                  <button className="gptdj-tool-btn" onClick={startNeteaseQrLogin} type="button">
-                    {neteaseQrVisible && neteaseQrImage ? text.neteaseRefresh : text.neteaseConnect}
-                  </button>
-
-                  {neteaseStatus ? <p className="theme-text-secondary text-xs">{neteaseStatus}</p> : null}
-                  {neteaseSyncSummary ? (
-                    <p className="theme-text-secondary text-xs">
-                      已同步 {neteaseSyncSummary.playlistCount} 个歌单，{neteaseSyncSummary.trackCount} 首歌曲
-                    </p>
-                  ) : null}
-                  {neteaseError ? <p className="gptdj-netease-error">{neteaseError}</p> : null}
-                  {neteaseLoading ? <p className="theme-text-secondary text-xs">{text.neteaseWaiting}</p> : null}
-                </div>
-              </div>
-
               <div className="gptdj-side-section">
                 <h4 className="gptdj-side-title">{text.neteasePlaylists}</h4>
                 <div className="gptdj-side-list gptdj-side-list-scroll">
@@ -1504,14 +1695,25 @@ export default function HomePage() {
                         </div>
                       </article>
                       {selectedPlaylistTracks.map((track, index) => (
-                        <article key={`${track.sourceTrackId}-${index}`} className="gptdj-side-card">
+                        <button
+                          key={`${track.sourceTrackId}-${index}`}
+                          className={`gptdj-side-card gptdj-side-card-button ${
+                            playerQueueSourcePlaylistId === selectedPlaylistId && currentTrack?.id === String(track.sourceTrackId)
+                              ? "gptdj-side-card-active"
+                              : ""
+                          }`}
+                          onClick={() =>
+                            playPersistedPlaylistTrack(selectedPlaylistTracks, index, selectedPlaylistId)
+                          }
+                          type="button"
+                        >
                           <div className="gptdj-side-rank">{String(index + 1).padStart(2, "0")}</div>
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-medium">{track.title}</p>
                             <p className="theme-text-secondary mt-1 text-xs leading-6">{track.artist || "Unknown artist"}</p>
                             <p className="theme-text-secondary text-xs leading-6">{track.album || "Unknown album"}</p>
                           </div>
-                        </article>
+                        </button>
                       ))}
                       {selectedPlaylistTracks.length === 0 ? (
                         <article className="gptdj-side-card">
@@ -1539,47 +1741,80 @@ export default function HomePage() {
                 </div>
               </div>
 
-              <div className="gptdj-side-section">
-                <h3 className="text-2xl font-semibold">{text.sidebarHot}</h3>
-                <div className="gptdj-side-list">
-                  {sidePanels.hot.map((item, index) => (
-                    <article key={item.title} className="gptdj-side-card">
-                      <div className="gptdj-side-rank">{String(index + 1).padStart(2, "0")}</div>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">{item.title}</p>
-                        <p className="theme-text-secondary mt-1 text-xs leading-6">{item.desc}</p>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              </div>
-
-              <div className="gptdj-side-section">
-                <h4 className="gptdj-side-title">{text.sidebarScene}</h4>
-                <div className="gptdj-scene-list">
-                  {sidePanels.scene.map((item) => (
-                    <article key={item.title} className="gptdj-scene-card">
-                      <p className="text-sm font-medium">{item.title}</p>
-                      <p className="theme-text-secondary mt-1 text-xs leading-6">{item.desc}</p>
-                    </article>
-                  ))}
-                </div>
-              </div>
-
-              <div className="gptdj-side-section">
-                <h4 className="gptdj-side-title">{text.sidebarTools}</h4>
-                <div className="gptdj-tool-list">
-                  {toolItems.map((item) => (
-                    <button key={item} className="gptdj-tool-btn" type="button">
-                      {item}
-                    </button>
-                  ))}
-                </div>
-              </div>
             </aside>
           </div>
         </section>
       </div>
+
+      {neteaseImportOpen ? (
+        <div className="gptdj-modal-backdrop" role="presentation">
+          <div aria-modal="true" className="gptdj-modal-card" role="dialog">
+            <div className="gptdj-modal-head">
+              <div>
+                <p className="gptdj-side-eyebrow">{text.neteaseTitle}</p>
+                <h3 className="gptdj-modal-title">{text.neteaseImportTitle}</h3>
+                <p className="theme-text-secondary text-sm leading-7">{text.neteaseImportHint}</p>
+              </div>
+            </div>
+
+            <div className="gptdj-modal-toolbar">
+              <button
+                className="gptdj-tool-btn gptdj-tool-btn-compact"
+                onClick={() => setNeteaseImportSelection(neteaseAvailablePlaylists.map((item) => item.id))}
+                type="button"
+              >
+                {text.neteaseImportAll}
+              </button>
+              <button
+                className="gptdj-tool-btn gptdj-tool-btn-compact"
+                onClick={() => setNeteaseImportSelection([])}
+                type="button"
+              >
+                {text.neteaseImportClear}
+              </button>
+            </div>
+
+            <div className="gptdj-modal-list">
+              {neteaseAvailablePlaylists.map((item) => {
+                const checked = neteaseImportSelection.includes(item.id);
+
+                return (
+                  <label
+                    key={item.id}
+                    className={`gptdj-modal-option ${checked ? "gptdj-modal-option-active" : ""}`}
+                  >
+                    <input
+                      checked={checked}
+                      onChange={() => toggleNeteaseImportSelection(item.id)}
+                      type="checkbox"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{item.name}</p>
+                      <p className="theme-text-secondary mt-1 text-xs leading-6">
+                        {item.trackCount} tracks · {item.playCount} plays
+                      </p>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+
+            <div className="gptdj-modal-actions">
+              <button className="gptdj-tool-btn gptdj-tool-btn-compact" onClick={() => setNeteaseImportOpen(false)} type="button">
+                {text.neteaseImportCancel}
+              </button>
+              <button
+                className="gptdj-tool-btn gptdj-tool-btn-compact"
+                disabled={neteaseImportSubmitting}
+                onClick={() => void startSelectedNeteaseSync()}
+                type="button"
+              >
+                {text.neteaseImportConfirm}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </main>
   );
 }

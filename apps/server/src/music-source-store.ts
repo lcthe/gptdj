@@ -34,21 +34,45 @@ type PersistNeteaseInput = {
 };
 
 const pool = getPool();
+const DEADLOCK_ERROR_CODE = "40P01";
+const MAX_TRANSACTION_RETRIES = 3;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const isDeadlockError = (error: unknown) => {
+  return Boolean(
+    error &&
+      typeof error === "object" &&
+      "code" in error &&
+      typeof (error as { code?: unknown }).code === "string" &&
+      (error as { code: string }).code === DEADLOCK_ERROR_CODE
+  );
+};
 
 const withTransaction = async <T>(callback: (client: pg.PoolClient) => Promise<T>) => {
-  const client = await pool.connect();
+  for (let attempt = 1; attempt <= MAX_TRANSACTION_RETRIES; attempt += 1) {
+    const client = await pool.connect();
 
-  try {
-    await client.query("BEGIN");
-    const result = await callback(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
+    try {
+      await client.query("BEGIN");
+      const result = await callback(client);
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      await client.query("ROLLBACK");
+
+      if (isDeadlockError(error) && attempt < MAX_TRANSACTION_RETRIES) {
+        await sleep(attempt * 150);
+        continue;
+      }
+
+      throw error;
+    } finally {
+      client.release();
+    }
   }
+
+  throw new Error("Transaction retry limit reached");
 };
 
 export const persistNeteaseProfileAndPlaylists = async (input: PersistNeteaseInput) => {

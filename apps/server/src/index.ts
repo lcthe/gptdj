@@ -24,6 +24,10 @@ const neteaseCookieBodySchema = z.object({
   cookie: z.string().min(1)
 });
 
+const neteaseSyncStartBodySchema = z.object({
+  playlistIds: z.array(z.number().int().positive()).min(1)
+});
+
 const neteaseQrCheckBodySchema = z.object({
   key: z.string().min(1)
 });
@@ -112,6 +116,7 @@ const getDatabaseTarget = () => {
 
 const neteaseSyncJobs = new Map<string, NeteaseSyncJob>();
 const NETEASE_SESSION_HEADER = "x-gptdj-session-id";
+const NETEASE_PLAYLIST_SYNC_CONCURRENCY = 1;
 
 const updateNeteaseSyncJob = (jobId: string, updater: (job: NeteaseSyncJob) => void) => {
   const job = neteaseSyncJobs.get(jobId);
@@ -248,7 +253,7 @@ const runNeteasePlaylistSyncJob = async (
     let persistedPlaylistCount = 0;
     let persistedTrackCount = 0;
 
-    await mapWithConcurrency(result.playlists, 6, async (playlist) => {
+    await mapWithConcurrency(result.playlists, NETEASE_PLAYLIST_SYNC_CONCURRENCY, async (playlist) => {
       let tracks: Awaited<ReturnType<typeof getNeteasePlaylistTracks>> = [];
 
       try {
@@ -490,35 +495,17 @@ app.post("/api/netease/playlists", async (request, reply) => {
 
   try {
     const result = await getNeteaseUserPlaylists(parsed.data.cookie);
-    const jobId = randomUUID();
-    const startedAt = new Date().toISOString();
     const sessionId = await createNeteaseSession({
       cookie: parsed.data.cookie,
       profile: result.profile
     });
-
-    neteaseSyncJobs.set(jobId, {
-      id: jobId,
-      sessionId,
-      sourceUserId: String(result.profile.uid),
-      status: "queued",
-      phase: "fetching",
-      profile: result.profile,
-      totalPlaylists: result.playlists.length,
-      processedPlaylists: 0,
-      warningCount: 0,
-      warnings: [],
-      startedAt,
-      updatedAt: startedAt
-    });
-
-    void runNeteasePlaylistSyncJob(jobId, parsed.data.cookie, result);
+    const activeJob = findNeteaseSyncJobByUserId(String(result.profile.uid));
 
     return {
       ok: true,
       ...result,
       sessionId,
-      syncJob: serializeNeteaseSyncJob(neteaseSyncJobs.get(jobId)!)
+      syncJob: activeJob ? serializeNeteaseSyncJob(activeJob) : null
     };
   } catch (error) {
     reply.status(500);
@@ -526,6 +513,89 @@ app.post("/api/netease/playlists", async (request, reply) => {
     return {
       ok: false,
       error: error instanceof Error ? error.message : "Failed to fetch NetEase playlists"
+    };
+  }
+});
+
+app.post("/api/netease/sync", async (request, reply) => {
+  const auth = await requireNeteaseSession(request, reply);
+
+  if (!auth.ok) {
+    return auth;
+  }
+
+  const parsed = neteaseSyncStartBodySchema.safeParse(request.body);
+
+  if (!parsed.success) {
+    reply.status(400);
+
+    return {
+      ok: false,
+      error: "Invalid NetEase sync payload",
+      issues: parsed.error.flatten()
+    };
+  }
+
+  const activeJob = findNeteaseSyncJobByUserId(String(auth.session.profile.uid));
+
+  if (activeJob) {
+    reply.status(409);
+
+    return {
+      ok: false,
+      error: "A NetEase sync job is already running",
+      job: serializeNeteaseSyncJob(activeJob)
+    };
+  }
+
+  try {
+    const result = await getNeteaseUserPlaylists(auth.session.cookie);
+    const selectedIds = new Set(parsed.data.playlistIds.map(String));
+    const selectedPlaylists = result.playlists.filter((playlist) => selectedIds.has(String(playlist.id)));
+
+    if (selectedPlaylists.length === 0) {
+      reply.status(400);
+
+      return {
+        ok: false,
+        error: "No valid playlists selected for sync"
+      };
+    }
+
+    const jobId = randomUUID();
+    const startedAt = new Date().toISOString();
+
+    neteaseSyncJobs.set(jobId, {
+      id: jobId,
+      sessionId: auth.sessionId,
+      sourceUserId: String(result.profile.uid),
+      status: "queued",
+      phase: "fetching",
+      profile: result.profile,
+      totalPlaylists: selectedPlaylists.length,
+      processedPlaylists: 0,
+      warningCount: 0,
+      warnings: [],
+      startedAt,
+      updatedAt: startedAt
+    });
+
+    void runNeteasePlaylistSyncJob(jobId, auth.session.cookie, {
+      ...result,
+      playlists: selectedPlaylists
+    });
+
+    return {
+      ok: true,
+      selectedPlaylistCount: selectedPlaylists.length,
+      syncJob: serializeNeteaseSyncJob(neteaseSyncJobs.get(jobId)!)
+    };
+  } catch (error) {
+    reply.status(500);
+
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Failed to start NetEase playlist sync"
     };
   }
 });
