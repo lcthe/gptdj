@@ -261,6 +261,8 @@ const copy = {
     queueStateLive: "Playing",
     queueStateQueued: "Queued",
     queueStatePaused: "Paused",
+    noData: "No data yet.",
+    noPlayableAudio: "No playable audio available yet.",
     tools: ["Open Radio", "Save Plan", "Share Queue"]
   },
   zh: {
@@ -326,64 +328,11 @@ const copy = {
     queueStateLive: "播放中",
     queueStateQueued: "已入队",
     queueStatePaused: "已暂停",
+    noData: "暂无数据",
+    noPlayableAudio: "暂无可播放音频",
     tools: ["打开电台", "保存计划", "分享队列"]
   }
 } satisfies Record<Language, Record<string, string | string[]>>;
-
-const queueData: Record<Language, QueueItem[]> = {
-  en: [
-    {
-      title: "If",
-      artist: "Bread",
-      duration: "04:18",
-      state: "Playing",
-      audioUrl: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3"
-    },
-    {
-      title: "Quiet Loops for Reading",
-      artist: "GPTDJ",
-      duration: "06:42",
-      state: "Queued",
-      audioUrl: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3"
-    },
-    {
-      title: "Night Shift Soft Beats",
-      artist: "GPTDJ",
-      duration: "05:31",
-      state: "Queued",
-      audioUrl: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3"
-    }
-  ],
-  zh: [
-    {
-      title: "If",
-      artist: "Bread",
-      duration: "04:18",
-      state: "播放中",
-      audioUrl: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3"
-    },
-    {
-      title: "静读循环",
-      artist: "GPTDJ",
-      duration: "06:42",
-      state: "已入队",
-      audioUrl: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3"
-    },
-    {
-      title: "夜班柔拍",
-      artist: "GPTDJ",
-      duration: "05:31",
-      state: "已入队",
-      audioUrl: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3"
-    }
-  ]
-};
-
-const demoAudioPool = [
-  "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
-  "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3",
-  "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3"
-];
 
 const initialChat = {
   en: [
@@ -491,6 +440,16 @@ const formatDurationMs = (durationMs: number) => {
   return formatPlaybackTime(Math.max(0, durationMs) / 1000);
 };
 
+const buildTrackAudioProxyUrl = (sourceTrackId: string) => {
+  const sessionId = getBrowserCookie(neteaseSessionCookieName);
+
+  if (!sessionId) {
+    return "";
+  }
+
+  return `${audioProxyPath}?trackId=${encodeURIComponent(sourceTrackId)}&sessionId=${encodeURIComponent(sessionId)}`;
+};
+
 const mapPlannedTracksToQueue = (tracks: NonNullable<ChatApiResponse["plan"]>["tracks"], language: Language): QueueItem[] => {
   return tracks.map((track, index) => ({
     id: String(track.sourceTrackId),
@@ -498,7 +457,7 @@ const mapPlannedTracksToQueue = (tracks: NonNullable<ChatApiResponse["plan"]>["t
     artist: track.artist || (language === "zh" ? "未知艺术家" : "Unknown artist"),
     duration: formatDurationMs(track.durationMs),
     state: index === 0 ? (language === "zh" ? "播放中" : "Playing") : language === "zh" ? "已入队" : "Queued",
-    audioUrl: demoAudioPool[index % demoAudioPool.length]
+    audioUrl: buildTrackAudioProxyUrl(String(track.sourceTrackId))
   }));
 };
 
@@ -598,13 +557,15 @@ const formatClockDate = (date: Date, language: Language) => {
   }).format(date);
 };
 
+const hasPlayableAudio = (item?: QueueItem | null) => Boolean(item?.audioUrl);
+
 export default function HomePage() {
   const waveformRef = useRef<HTMLDivElement>(null);
   const chatStageRef = useRef<HTMLDivElement>(null);
   const waveSurferRef = useRef<WaveSurfer | null>(null);
   const waveIsReadyRef = useRef(false);
   const shouldAutoPlayRef = useRef(false);
-  const queueLengthRef = useRef(queueData.zh.length);
+  const queueLengthRef = useRef(0);
   const [language, setLanguage] = useState<Language>("zh");
   const [theme, setTheme] = useState<ThemeMode>("night");
   const [chatMessages, setChatMessages] = useState<ChatUiMessage[]>(initialChat.zh);
@@ -642,7 +603,7 @@ export default function HomePage() {
   const [playlistTracksLoading, setPlaylistTracksLoading] = useState(false);
   const [neteaseSyncJobId, setNeteaseSyncJobId] = useState("");
   const [neteaseSyncWarnings, setNeteaseSyncWarnings] = useState<NeteaseSyncWarning[]>([]);
-  const [playerQueue, setPlayerQueue] = useState<QueueItem[]>(queueData.zh);
+  const [playerQueue, setPlayerQueue] = useState<QueueItem[]>([]);
   const [playerQueueSourcePlaylistId, setPlayerQueueSourcePlaylistId] = useState<string | null>(null);
   const [currentTrackIndex, setCurrentTrackIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -718,6 +679,7 @@ export default function HomePage() {
     [language, text.sending]
   );
   const neteaseSyncInProgress = Boolean(neteaseSyncJobId);
+  const noPlayableAudioMessage = String(text.noPlayableAudio);
   const neteaseLibrarySummary = neteaseSyncSummary
     ? language === "zh"
       ? `${String(text.neteaseLibrarySummary)} ${neteaseSyncSummary.playlistCount} 个歌单，${neteaseSyncSummary.trackCount} 首歌曲`
@@ -781,14 +743,6 @@ export default function HomePage() {
 
     clearBrowserCookie(neteaseSessionCookieName);
   }, [neteaseProfile]);
-
-  useEffect(() => {
-    if (playerQueueSourcePlaylistId) {
-      return;
-    }
-
-    setPlayerQueue(queueData[language]);
-  }, [language, playerQueueSourcePlaylistId]);
 
   useEffect(() => {
     if (currentTrackIndex >= queue.length) {
@@ -895,7 +849,27 @@ export default function HomePage() {
   useEffect(() => {
     const waveSurfer = waveSurferRef.current;
 
-    if (!waveSurfer || !currentTrack) {
+    if (!waveSurfer) {
+      return;
+    }
+
+    if (!currentTrack) {
+      waveIsReadyRef.current = false;
+      shouldAutoPlayRef.current = false;
+      setCurrentPlaybackTime(0);
+      setTrackDurationSeconds(0);
+      setIsPlaying(false);
+      setPlayerError("");
+      return;
+    }
+
+    if (!currentTrack.audioUrl) {
+      waveIsReadyRef.current = false;
+      shouldAutoPlayRef.current = false;
+      setCurrentPlaybackTime(0);
+      setTrackDurationSeconds(0);
+      setIsPlaying(false);
+      setPlayerError(noPlayableAudioMessage);
       return;
     }
 
@@ -914,7 +888,7 @@ export default function HomePage() {
           : "The player could not load this track right now. Please try again later."
       );
     });
-  }, [currentTrack?.audioUrl, language]);
+  }, [currentTrack?.audioUrl, language, noPlayableAudioMessage]);
 
   useEffect(() => {
     const waveSurfer = waveSurferRef.current;
@@ -941,6 +915,12 @@ export default function HomePage() {
       return;
     }
 
+    if (!currentTrack.audioUrl) {
+      setIsPlaying(false);
+      setPlayerError(noPlayableAudioMessage);
+      return;
+    }
+
     if (isPlaying) {
       waveSurfer.pause();
       setIsPlaying(false);
@@ -962,9 +942,13 @@ export default function HomePage() {
   };
 
   const playTrackAtIndex = (nextIndex: number) => {
-    shouldAutoPlayRef.current = true;
+    const nextTrack = queue[nextIndex];
+    const canPlay = hasPlayableAudio(nextTrack);
+
+    shouldAutoPlayRef.current = canPlay;
     setCurrentTrackIndex(nextIndex);
-    setIsPlaying(true);
+    setIsPlaying(canPlay);
+    setPlayerError(canPlay ? "" : noPlayableAudioMessage);
   };
 
   const handlePreviousTrack = () => {
@@ -994,8 +978,7 @@ export default function HomePage() {
       artist: track.artist || (language === "zh" ? "未知艺术家" : "Unknown artist"),
       duration: formatDurationMs(track.durationMs),
       state: index === 0 ? String(text.queueStateLive) : String(text.queueStateQueued),
-      // Temporary playback bridge: keep imported metadata, but route audio through demo sources until real media URLs exist.
-      audioUrl: demoAudioPool[index % demoAudioPool.length]
+      audioUrl: track.playableStatus === "available" ? buildTrackAudioProxyUrl(String(track.sourceTrackId)) : ""
     }));
   };
 
@@ -1008,10 +991,13 @@ export default function HomePage() {
 
     setPlayerQueue(nextQueue);
     setPlayerQueueSourcePlaylistId(sourcePlaylistId);
-    shouldAutoPlayRef.current = true;
-    setCurrentTrackIndex(Math.max(0, Math.min(trackIndex, nextQueue.length - 1)));
-    setIsPlaying(true);
-    setPlayerError("");
+    const nextTrackIndex = Math.max(0, Math.min(trackIndex, nextQueue.length - 1));
+    const canPlay = hasPlayableAudio(nextQueue[nextTrackIndex]);
+
+    shouldAutoPlayRef.current = canPlay;
+    setCurrentTrackIndex(nextTrackIndex);
+    setIsPlaying(canPlay);
+    setPlayerError(canPlay ? "" : noPlayableAudioMessage);
   };
 
   const logoutNetease = async () => {
@@ -1049,10 +1035,11 @@ export default function HomePage() {
     setNeteaseQrVisible(false);
     setNeteaseQrImage("");
     setNeteaseKey("");
-    setPlayerQueue(queueData[language]);
+    setPlayerQueue([]);
     setPlayerQueueSourcePlaylistId(null);
     setCurrentTrackIndex(0);
     setIsPlaying(false);
+    setPlayerError("");
   };
 
   const loadNeteasePlaylists = async (cookie: string) => {
@@ -1496,24 +1483,27 @@ export default function HomePage() {
 
       if (data.plan?.mode === "replace_queue" && data.plan.tracks.length > 0) {
         const nextQueue = mapPlannedTracksToQueue(data.plan.tracks, language);
+        const canPlay = hasPlayableAudio(nextQueue[0]);
 
         setPlayerQueue(nextQueue);
         setPlayerQueueSourcePlaylistId(data.plan.tracks[0]?.sourcePlaylistId || null);
-        shouldAutoPlayRef.current = true;
+        shouldAutoPlayRef.current = canPlay;
         setCurrentTrackIndex(0);
-        setIsPlaying(true);
-        setPlayerError("");
+        setIsPlaying(canPlay);
+        setPlayerError(canPlay ? "" : noPlayableAudioMessage);
       } else if (data.plan?.mode === "append_queue" && data.plan.tracks.length > 0) {
         const appendedQueue = mapPlannedTracksToQueue(data.plan.tracks, language);
 
         setPlayerQueue((current) => [...current, ...appendedQueue]);
 
         if (queue.length === 0) {
+          const canPlay = hasPlayableAudio(appendedQueue[0]);
+
           setPlayerQueueSourcePlaylistId(data.plan.tracks[0]?.sourcePlaylistId || null);
-          shouldAutoPlayRef.current = true;
+          shouldAutoPlayRef.current = canPlay;
           setCurrentTrackIndex(0);
-          setIsPlaying(true);
-          setPlayerError("");
+          setIsPlaying(canPlay);
+          setPlayerError(canPlay ? "" : noPlayableAudioMessage);
         }
       }
     } catch (error) {
@@ -1662,14 +1652,18 @@ export default function HomePage() {
                         <div className="min-w-0 gptdj-player-meta">
                           <div className="gptdj-player-topline">
                             <span className="gptdj-player-chip">{isPlaying ? text.queueStateLive : text.nowPlaying}</span>
-                            <span className="gptdj-player-chip gptdj-player-chip-soft">
-                              {(currentTrack?.artist || "GPTDJ").toUpperCase()}
-                            </span>
+                            {currentTrack?.artist ? (
+                              <span className="gptdj-player-chip gptdj-player-chip-soft">
+                                {currentTrack.artist.toUpperCase()}
+                              </span>
+                            ) : null}
                           </div>
                           <div className="gptdj-player-headline">
                             <div className="min-w-0 gptdj-player-title-wrap">
-                              <h2 className="truncate gptdj-player-title">{currentTrack?.title}</h2>
-                              <p className="theme-text-secondary truncate gptdj-player-artist">{currentTrack?.artist}</p>
+                              <h2 className="truncate gptdj-player-title">{currentTrack?.title || String(text.noData)}</h2>
+                              <p className="theme-text-secondary truncate gptdj-player-artist">
+                                {currentTrack?.artist || ""}
+                              </p>
                             </div>
                           </div>
                         </div>
@@ -1705,7 +1699,9 @@ export default function HomePage() {
                               />
                             </label>
                           </div>
-                          <div className="gptdj-player-queuecount theme-text-subtle">{queue.length} Tracks</div>
+                          <div className="gptdj-player-queuecount theme-text-subtle">
+                            {queue.length} Tracks
+                          </div>
                         </div>
                       </div>
 
@@ -1736,21 +1732,29 @@ export default function HomePage() {
                       </p>
                     </div>
                     <div className="queue-list">
-                      {queue.map((item, index) => (
-                        <button
-                          key={`${item.title}-${index}`}
-                          className={`queue-item gptdj-queue-item ${index === currentTrackIndex ? "gptdj-queue-item-active" : ""}`}
-                          onClick={() => playTrackAtIndex(index)}
-                          type="button"
-                        >
-                          <div className="gptdj-queue-index">{index === currentTrackIndex ? "▶" : String(index + 1)}</div>
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-medium">{item.title}</p>
-                            <p className="theme-text-secondary truncate text-xs">{item.artist}</p>
+                      {queue.length > 0 ? (
+                        queue.map((item, index) => (
+                          <button
+                            key={`${item.title}-${index}`}
+                            className={`queue-item gptdj-queue-item ${index === currentTrackIndex ? "gptdj-queue-item-active" : ""}`}
+                            onClick={() => playTrackAtIndex(index)}
+                            type="button"
+                          >
+                            <div className="gptdj-queue-index">{index === currentTrackIndex ? "▶" : String(index + 1)}</div>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-medium">{item.title}</p>
+                              <p className="theme-text-secondary truncate text-xs">{item.artist}</p>
+                            </div>
+                            <span className="block theme-text-muted text-xs">{item.duration}</span>
+                          </button>
+                        ))
+                      ) : (
+                        <article className="gptdj-side-card">
+                          <div className="min-w-0">
+                            <p className="theme-text-secondary text-xs leading-6">{text.noData}</p>
                           </div>
-                          <span className="block theme-text-muted text-xs">{item.duration}</span>
-                        </button>
-                      ))}
+                        </article>
+                      )}
                     </div>
                   </aside>
                 </div>
@@ -1909,9 +1913,7 @@ export default function HomePage() {
                       {selectedPlaylistTracks.length === 0 ? (
                         <article className="gptdj-side-card">
                           <div className="min-w-0">
-                            <p className="theme-text-secondary text-xs leading-6">
-                              这个歌单已经同步，但当前没有可显示的歌曲数据。
-                            </p>
+                            <p className="theme-text-secondary text-xs leading-6">{text.noData}</p>
                           </div>
                         </article>
                       ) : null}

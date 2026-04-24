@@ -10,6 +10,7 @@ import {
   createNeteaseQrLogin,
   getNeteaseLoginProfile,
   getNeteasePlaylistTracks,
+  getNeteaseTrackAudioSource,
   getNeteaseUserPlaylists
 } from "./netease";
 import {
@@ -887,6 +888,55 @@ app.get("/api/library/playlists/:sourcePlaylistId/tracks", async (request, reply
     return {
       ok: false,
       error: error instanceof Error ? error.message : "Failed to load playlist tracks"
+    };
+  }
+});
+
+app.get("/api/audio/track/:sourceTrackId", async (request, reply) => {
+  const params = z
+    .object({
+      sourceTrackId: z.string().min(1)
+    })
+    .safeParse(request.params);
+
+  if (!params.success) {
+    reply.status(400);
+
+    return {
+      ok: false,
+      error: "Invalid track id"
+    };
+  }
+
+  const auth = await requireNeteaseSession(request, reply);
+
+  if (!auth.ok) {
+    return auth;
+  }
+
+  try {
+    const audio = await getNeteaseTrackAudioSource(params.data.sourceTrackId, auth.session.cookie);
+
+    if (!audio?.url) {
+      reply.status(404);
+
+      return {
+        ok: false,
+        error: "Playable audio source not found"
+      };
+    }
+
+    return {
+      ok: true,
+      trackId: params.data.sourceTrackId,
+      ...audio
+    };
+  } catch (error) {
+    reply.status(500);
+
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Failed to resolve audio source"
     };
   }
 });

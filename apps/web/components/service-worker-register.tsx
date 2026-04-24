@@ -8,6 +8,24 @@ export default function ServiceWorkerRegister() {
       return;
     }
 
+    const isLocalDevelopment =
+      process.env.NODE_ENV !== "production" &&
+      (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+
+    if (isLocalDevelopment) {
+      const unregisterExistingWorkers = async () => {
+        try {
+          const registrations = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(registrations.map((registration) => registration.unregister()));
+        } catch (error) {
+          console.error("Service worker cleanup failed", error);
+        }
+      };
+
+      void unregisterExistingWorkers();
+      return;
+    }
+
     const register = async () => {
       try {
         await navigator.serviceWorker.register("/sw.js", { scope: "/" });

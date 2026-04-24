@@ -5,6 +5,7 @@ import {
   login_qr_key,
   login_status,
   playlist_track_all,
+  song_url_v1,
   user_playlist
 } from "@neteasecloudmusicapienhanced/api";
 
@@ -286,4 +287,49 @@ export const getNeteasePlaylistTracks = async (playlistId: number, cookie: strin
     playableStatus: song.noCopyrightRcmd ? "restricted" : song.resourceState === false ? "restricted" : "available",
     positionIndex: index
   }));
+};
+
+const neteaseSongUrlBodySchema = z.object({
+  data: z
+    .array(
+      z.object({
+        id: z.number().optional(),
+        url: z.string().nullable().optional(),
+        level: z.string().optional(),
+        type: z.string().optional()
+      })
+    )
+    .default([])
+});
+
+type NeteaseAudioLevel = Parameters<typeof song_url_v1>[0]["level"];
+
+const neteaseAudioLevels: NeteaseAudioLevel[] = ["exhigh" as NeteaseAudioLevel, "standard" as NeteaseAudioLevel];
+
+export const getNeteaseTrackAudioSource = async (trackId: string, cookie: string) => {
+  for (const level of neteaseAudioLevels) {
+    const response = await song_url_v1({
+      id: trackId,
+      level,
+      cookie
+    });
+
+    const parsed = neteaseSongUrlBodySchema.safeParse(response.body);
+
+    if (!parsed.success) {
+      continue;
+    }
+
+    const firstPlayable = parsed.data.data.find((item) => typeof item.url === "string" && item.url.length > 0);
+
+    if (firstPlayable?.url) {
+      return {
+        url: firstPlayable.url,
+        level: firstPlayable.level || level,
+        type: firstPlayable.type || ""
+      };
+    }
+  }
+
+  return null;
 };
