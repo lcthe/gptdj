@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import WaveSurfer from "wavesurfer.js";
+import { ChatPanel } from "../components/chat-panel";
 import { PlayerPanel } from "../components/player-panel";
 
 type Language = "zh" | "en";
@@ -513,13 +514,36 @@ const mapPlannedTracksToQueue = (tracks: NonNullable<ChatApiResponse["plan"]>["t
   }));
 };
 
+const sanitizeAssistantReply = (reply: string) => {
+  const trimmed = reply.trim();
+
+  if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) {
+    return reply;
+  }
+
+  try {
+    const decoded = JSON.parse(trimmed) as { reply?: unknown };
+
+    if (typeof decoded.reply === "string" && decoded.reply.trim()) {
+      return decoded.reply.trim();
+    }
+  } catch {
+    return reply;
+  }
+
+  return reply;
+};
+
 const composeAssistantReply = (
   language: Language,
   reply: string,
   plan?: ChatApiResponse["plan"] | null
 ) => {
+  const safeReply = sanitizeAssistantReply(reply);
+  reply = safeReply;
+
   if (!plan?.reason) {
-    return reply;
+    return safeReply;
   }
 
   const reasonLabel = language === "zh" ? "排歌原因" : "Why this plan";
@@ -1046,6 +1070,10 @@ export default function HomePage() {
     });
 
     waveSurfer.on("pause", () => {
+      if (pendingTrackStartRef.current) {
+        return;
+      }
+
       setIsPlaying(false);
     });
 
@@ -1160,7 +1188,7 @@ export default function HomePage() {
     const waveSurfer = waveSurferRef.current;
 
     if (!waveSurfer || !waveIsReadyRef.current) {
-      shouldAutoPlayRef.current = isPlaying;
+      shouldAutoPlayRef.current = pendingTrackStartRef.current || isPlaying;
       return;
     }
 
@@ -2002,105 +2030,26 @@ export default function HomePage() {
                 waveformRef={waveformRef}
               />
 
-              <section className="chat-zone flex min-h-0 flex-1 flex-col px-4 py-5 sm:px-6 lg:px-8">
-                <div className="gptdj-chat-panel flex min-h-0 flex-1 flex-col">
-                  {chatMessages.length > 2 ? (
-                    <div className="gptdj-chat-history-hint">
-                      <span className="gptdj-chat-history-line" />
-                      <span>{language === "zh" ? "向上滑动查看更早消息" : "Scroll up to view earlier messages"}</span>
-                      <button
-                        className={`gptdj-chat-voice-toggle ${ttsAutoEnabled ? "gptdj-chat-voice-toggle-active" : ""}`}
-                        onClick={() => setTtsAutoEnabled((current) => !current)}
-                        type="button"
-                      >
-                        {text.voiceAuto}
-                      </button>
-                      <span className="gptdj-chat-history-line" />
-                    </div>
-                  ) : null}
-
-                  <div
-                    className="gptdj-chat-stage"
-                    ref={chatStageRef}
-                  >
-                    <div className="gptdj-chat-stage-inner">
-                      {chatMessages.map((item) => (
-                        <article key={item.id} className={`gptdj-chat-row ${item.role === "user" ? "gptdj-chat-row-user" : ""}`}>
-                          <div className={`gptdj-chat-avatar ${item.role === "user" ? "gptdj-chat-avatar-user" : ""}`}>
-                            {item.avatar}
-                          </div>
-                          <div className="gptdj-chat-bubble-wrap">
-                            <div className={`gptdj-chat-meta ${item.role === "user" ? "gptdj-chat-meta-user" : ""}`}>
-                              <span className="gptdj-chat-name">{item.meta}</span>
-                              <span className="gptdj-chat-time">{item.time}</span>
-                              {item.role === "assistant" ? (
-                                <button
-                                  aria-label={speakingMessageId === item.id ? String(text.voiceStop) : String(text.voicePlay)}
-                                  className={`gptdj-chat-voice-btn ${
-                                    speakingMessageId === item.id ? "gptdj-chat-voice-btn-active" : ""
-                                  }`}
-                                  onClick={() => speakAssistantMessage(item)}
-                                  type="button"
-                                >
-                                  {speakingMessageId === item.id ? text.voiceStop : text.voicePlay}
-                                </button>
-                              ) : null}
-                            </div>
-                            <div
-                              className={`gptdj-chat-bubble ${
-                                item.role === "assistant" ? "gptdj-chat-bubble-assistant" : "gptdj-chat-bubble-user"
-                              }`}
-                            >
-                              {item.body}
-                            </div>
-                          </div>
-                        </article>
-                      ))}
-
-                      {isSending ? (
-                        <article className="gptdj-chat-row">
-                          <div className="gptdj-chat-avatar">{sendingMessage.avatar}</div>
-                          <div className="gptdj-chat-bubble-wrap">
-                            <div className="gptdj-chat-meta">
-                              <span className="gptdj-chat-name">{sendingMessage.meta}</span>
-                              <span className="gptdj-chat-time">{sendingMessage.time}</span>
-                            </div>
-                            <div className="gptdj-chat-bubble gptdj-chat-bubble-assistant">
-                              {sendingMessage.body}
-                            </div>
-                          </div>
-                        </article>
-                      ) : null}
-
-                      {chatError ? (
-                        <article className="chat-error-card">
-                          <p className="text-sm leading-7 text-[#ffd7d3]">{chatError}</p>
-                        </article>
-                      ) : null}
-                    </div>
-                  </div>
-
-                  <form className="gptdj-chat-composer" onSubmit={submitChat}>
-                    <div className="gptdj-chat-input-shell">
-                      <textarea
-                        className="radio-input gptdj-chat-input"
-                        onChange={(event) => setChatInput(event.target.value)}
-                        placeholder={String(text.inputPlaceholder)}
-                        rows={1}
-                        value={chatInput}
-                      />
-                    </div>
-                    <button
-                      aria-label={String(text.sendLabel)}
-                      className="gptdj-send-btn"
-                      disabled={isSending}
-                      type="submit"
-                    >
-                      <span className="gptdj-send-icon" aria-hidden="true" />
-                    </button>
-                  </form>
-                </div>
-              </section>
+              <ChatPanel
+                chatError={chatError}
+                chatInput={chatInput}
+                chatMessages={chatMessages}
+                chatStageRef={chatStageRef}
+                historyHintText={language === "zh" ? "鍚戜笂婊戝姩鏌ョ湅鏇存棭娑堟伅" : "Scroll up to view earlier messages"}
+                inputPlaceholder={String(text.inputPlaceholder)}
+                isSending={isSending}
+                onChangeChatInput={(event) => setChatInput(event.target.value)}
+                onSubmitChat={submitChat}
+                onToggleTtsAuto={() => setTtsAutoEnabled((current) => !current)}
+                onVoiceAction={speakAssistantMessage}
+                sendLabel={String(text.sendLabel)}
+                sendingMessage={sendingMessage}
+                speakingMessageId={speakingMessageId}
+                ttsAutoEnabled={ttsAutoEnabled}
+                voiceAutoLabel={String(text.voiceAuto)}
+                voicePlayLabel={String(text.voicePlay)}
+                voiceStopLabel={String(text.voiceStop)}
+              />
             </div>
 
             <aside className="gptdj-sidebar theme-divider">

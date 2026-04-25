@@ -145,9 +145,9 @@ const buildLibraryPrompt = (request: ChatRequest) => {
 
   const playbackSummary = request.libraryContext.currentPlayback
     ? request.language === "zh"
-      ? `当前播放状态：${request.libraryContext.currentPlayback.isPlaying ? "正在播放" : "已暂停"}；当前歌曲 ${
+      ? `当前播放状态：${request.libraryContext.currentPlayback.isPlaying ? "正在播放" : "已暂停"}；当前歌曲：${
           request.libraryContext.currentPlayback.title || "暂无"
-        } - ${request.libraryContext.currentPlayback.artist || "未知艺术家"}；进度 ${
+        } - ${request.libraryContext.currentPlayback.artist || "未知艺术家"}；进度：${
           request.libraryContext.currentPlayback.currentTime || "00:00"
         } / ${request.libraryContext.currentPlayback.duration || "00:00"}`
       : `Playback status: ${request.libraryContext.currentPlayback.isPlaying ? "playing" : "paused"}; current track ${
@@ -177,7 +177,7 @@ const buildLibraryPrompt = (request: ChatRequest) => {
 
   return request.language === "zh"
     ? `
-你可以使用下面这份“用户已同步音乐库”来做推荐和排队，只能从库里的歌曲中选歌，不要虚构不存在的歌。
+你可以使用下面这份“用户已同步音乐库”来做推荐和排队，只能从库里的歌曲中选歌，不要虚构不存在的歌曲。
 ${profileSummary}
 ${queueSummary}
 ${playbackSummary}
@@ -234,7 +234,9 @@ const extractJsonObject = (raw: string) => {
 };
 
 const normalizeStructuredReply = (rawContent: string, request: ChatRequest) => {
-  if (!request.libraryContext || request.libraryContext.playlists.length === 0) {
+  const jsonCandidate = extractJsonObject(rawContent);
+
+  if (!jsonCandidate) {
     return {
       content: rawContent,
       plan: null as null | {
@@ -243,15 +245,6 @@ const normalizeStructuredReply = (rawContent: string, request: ChatRequest) => {
         reason: string;
         tracks: ChatTrack[];
       }
-    };
-  }
-
-  const jsonCandidate = extractJsonObject(rawContent);
-
-  if (!jsonCandidate) {
-    return {
-      content: rawContent,
-      plan: null
     };
   }
 
@@ -277,7 +270,7 @@ const normalizeStructuredReply = (rawContent: string, request: ChatRequest) => {
 
   return {
     content: parsed.data.reply,
-    plan: parsed.data.plan || null
+    plan: request.libraryContext?.playlists.length ? parsed.data.plan || null : null
   };
 };
 
