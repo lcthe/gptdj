@@ -113,6 +113,7 @@
   display: grid;
   gap: 10px;
   margin-top: 12px;
+  width: min(100%, clamp(280px, 34vw, 420px));
 }
 
 .gptdj-chat-suggestions-toolbar {

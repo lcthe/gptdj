@@ -248,6 +248,10 @@
     max-width: calc(100% - 56px);
   }
 
+  .gptdj-chat-suggestions {
+    width: 100%;
+  }
+
   .gptdj-chat-composer {
     grid-template-columns: minmax(0, 1fr) auto;
   }
