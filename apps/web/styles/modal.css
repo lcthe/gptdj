@@ -1,0 +1,107 @@
+.gptdj-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(4, 6, 10, 0.7);
+  backdrop-filter: blur(16px);
+}
+
+.gptdj-modal-card {
+  width: min(100%, 720px);
+  max-height: min(80vh, 760px);
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 16px;
+  border: 1px solid var(--shell-border);
+  border-radius: 28px;
+  background: var(--shell-bg);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.28);
+  padding: 20px;
+}
+
+.gptdj-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.gptdj-modal-title {
+  margin: 4px 0 0;
+  font-size: 24px;
+  line-height: 1.1;
+}
+
+.gptdj-modal-toolbar,
+.gptdj-modal-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.gptdj-modal-actions {
+  justify-content: flex-end;
+  padding-top: 8px;
+  border-top: 1px solid var(--shell-border);
+}
+
+.gptdj-modal-list {
+  display: grid;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.gptdj-cookie-login-body {
+  min-height: 0;
+}
+
+.gptdj-cookie-textarea {
+  display: block;
+  width: 100%;
+  min-height: 148px;
+  box-sizing: border-box;
+  resize: vertical;
+  line-height: 1.7;
+}
+
+.gptdj-modal-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  border: 1px solid var(--shell-border);
+  border-radius: 18px;
+  background: var(--panel-bg);
+  padding: 14px;
+  transition: 160ms ease;
+}
+
+.gptdj-modal-option:hover {
+  border-color: rgba(111, 255, 199, 0.28);
+}
+
+.gptdj-modal-option-active {
+  border-color: rgba(111, 255, 199, 0.38);
+  background: rgba(111, 255, 199, 0.08);
+}
+
+.gptdj-modal-option input {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  accent-color: rgba(111, 255, 199, 0.95);
+}
+
+html[data-theme="day"] .gptdj-modal-card {
+  background: rgba(245, 238, 228, 0.98);
+}
+
+html[data-theme="day"] .gptdj-modal-option {
+  background: rgba(255, 250, 244, 0.84);
+  border-color: rgba(58, 54, 48, 0.12);
+}

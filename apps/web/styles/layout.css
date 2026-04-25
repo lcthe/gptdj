@@ -1,0 +1,17 @@
+.gptdj-grid {
+  display: grid;
+  min-height: 0;
+}
+
+.gptdj-main-column {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.gptdj-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px 16px 24px;
+}

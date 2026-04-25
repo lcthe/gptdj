@@ -1,0 +1,258 @@
+@media (min-width: 1100px) {
+  .gptdj-grid {
+    grid-template-columns: minmax(0, 1.85fr) minmax(320px, 0.9fr);
+  }
+
+  .gptdj-sidebar {
+    border-left: 1px solid var(--shell-border);
+  }
+
+  .gptdj-player-card {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+
+  .gptdj-player-main {
+    grid-template-columns: 1fr;
+  }
+
+  .gptdj-playlist-panel {
+    max-height: 100%;
+  }
+
+  .queue-list {
+    max-height: 180px;
+    padding-right: 4px;
+  }
+}
+
+@media (max-width: 1099px) {
+  .gptdj-header-bar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: nowrap;
+  }
+
+  .gptdj-header-brand,
+  .gptdj-header-title,
+  .gptdj-header-controls {
+    min-width: 0;
+  }
+
+  .gptdj-header-brand {
+    flex: 0 1 auto;
+  }
+
+  .gptdj-header-title {
+    flex-wrap: nowrap;
+  }
+
+  .gptdj-header-controls {
+    justify-content: flex-end;
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .gptdj-sidebar {
+    border-top: 1px solid var(--shell-border);
+  }
+
+  .gptdj-player-card {
+    grid-template-columns: 1fr;
+  }
+
+  .gptdj-player-main {
+    grid-template-columns: 1fr;
+  }
+
+  .gptdj-playlist-panel {
+    min-height: auto;
+  }
+}
+
+@media (max-width: 767px) {
+  .gptdj-header-bar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+
+  .gptdj-header-brand,
+  .gptdj-header-title,
+  .gptdj-header-controls {
+    min-width: 0;
+  }
+
+  .gptdj-header-brand {
+    flex: 0 1 auto;
+  }
+
+  .gptdj-header-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .gptdj-header-controls {
+    justify-content: flex-end;
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    gap: 6px;
+    overflow: visible;
+  }
+
+  .gptdj-header-title h1 {
+    font-size: 15px;
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+  }
+
+  .gptdj-header-title .theme-chip {
+    padding: 4px 7px;
+    font-size: 8px;
+    letter-spacing: 0.14em;
+    white-space: nowrap;
+  }
+
+  .theme-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    flex-shrink: 0;
+  }
+
+  .theme-toggle-btn {
+    min-width: 38px;
+    padding: 7px 9px !important;
+    font-size: 10px !important;
+    letter-spacing: 0.04em !important;
+    white-space: nowrap;
+  }
+
+  .gptdj-account-trigger {
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+    font-size: 13px;
+  }
+
+  .gptdj-player-card,
+  .gptdj-chat-panel,
+  .gptdj-modal-card,
+  .gptdj-side-card,
+  .gptdj-scene-card,
+  .gptdj-tool-btn {
+    border-radius: 24px;
+  }
+
+  .gptdj-player-main {
+    grid-template-columns: 1fr;
+  }
+
+  .gptdj-cover-tile {
+    display: none;
+  }
+
+  .gptdj-player-headline {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .gptdj-player-title-wrap,
+  .gptdj-player-content {
+    text-align: left;
+  }
+
+  .gptdj-player-title {
+    font-size: 18px;
+  }
+
+  .gptdj-player-artist,
+  .gptdj-player-timebar {
+    justify-content: space-between;
+  }
+
+  .gptdj-player-topbar,
+  .gptdj-player-actions {
+    gap: 10px;
+  }
+
+  .gptdj-player-clock {
+    padding-bottom: 6px;
+  }
+
+  .gptdj-player-clock-time {
+    font-size: clamp(42px, 16vw, 72px);
+    letter-spacing: 0.06em;
+  }
+
+  .gptdj-player-actions,
+  .gptdj-player-controls-wrap {
+    flex-wrap: wrap;
+  }
+
+  .gptdj-volume-slider {
+    width: 64px;
+  }
+
+  .gptdj-modal-backdrop {
+    padding: 16px;
+  }
+
+  .gptdj-modal-card {
+    max-height: 88vh;
+    padding: 16px;
+  }
+
+  .gptdj-account-popover {
+    right: -12px;
+    width: min(320px, calc(100vw - 24px));
+  }
+
+  .gptdj-waveform {
+    min-height: 22px;
+  }
+
+  .gptdj-playlist-panel {
+    gap: 10px;
+  }
+
+  .queue-list {
+    max-height: 180px;
+    padding-right: 2px;
+  }
+
+  .chat-zone {
+    flex: initial;
+  }
+
+  .gptdj-chat-panel {
+    flex: initial;
+    min-height: auto;
+  }
+
+  .gptdj-chat-stage {
+    min-height: 220px;
+    max-height: 320px;
+  }
+
+  .gptdj-chat-bubble-wrap {
+    max-width: calc(100% - 56px);
+  }
+
+  .gptdj-chat-composer {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .gptdj-chat-input {
+    min-height: 46px;
+  }
+}

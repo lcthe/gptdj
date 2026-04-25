@@ -1,17 +1,7 @@
 "use client";
 
 import type { ChangeEventHandler, FormEventHandler, RefObject } from "react";
-
-type ChatRole = "user" | "assistant";
-
-type ChatUiMessage = {
-  id: string;
-  role: ChatRole;
-  meta: string;
-  body: string;
-  time: string;
-  avatar: string;
-};
+import type { ChatUiMessage } from "../types/chat";
 
 type ChatPanelProps = {
   chatError: string;

@@ -1,17 +1,8 @@
 "use client";
 
 import type { RefObject } from "react";
-
-type PlaybackMode = "loop" | "single" | "shuffle";
-
-type QueueItem = {
-  id?: string;
-  title: string;
-  artist: string;
-  duration: string;
-  state: string;
-  audioUrl: string;
-};
+import type { PlaybackMode } from "../types/app";
+import type { QueueItem } from "../types/player";
 
 type PlayerPanelProps = {
   clockTime: string;

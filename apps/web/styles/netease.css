@@ -1,0 +1,260 @@
+.gptdj-side-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gptdj-side-eyebrow {
+  color: rgba(111, 255, 199, 0.95);
+  font-size: 11px;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+}
+
+.gptdj-side-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 16px;
+}
+
+.gptdj-side-list,
+.gptdj-scene-list,
+.gptdj-tool-list {
+  display: grid;
+  gap: 12px;
+}
+
+.gptdj-side-list-scroll {
+  max-height: 420px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.gptdj-account-menu {
+  position: relative;
+}
+
+.gptdj-account-trigger {
+  display: inline-flex;
+  width: 48px;
+  height: 48px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid var(--button-border);
+  border-radius: 999px;
+  background: var(--button-bg);
+  color: rgba(111, 255, 199, 0.95);
+  transition: 160ms ease;
+}
+
+.gptdj-account-trigger:hover,
+.gptdj-account-menu:focus-within .gptdj-account-trigger {
+  border-color: rgba(111, 255, 199, 0.34);
+  box-shadow: 0 0 20px rgba(111, 255, 199, 0.12);
+}
+
+.gptdj-account-trigger img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gptdj-account-popover {
+  position: absolute;
+  top: calc(100% + 12px);
+  right: 0;
+  z-index: 20;
+  width: min(320px, calc(100vw - 32px));
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--shell-border);
+  border-radius: 22px;
+  background:
+    linear-gradient(180deg, rgba(12, 14, 20, 0.98), rgba(10, 12, 18, 0.96));
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px);
+  transition: 160ms ease;
+}
+
+.gptdj-account-menu:hover .gptdj-account-popover,
+.gptdj-account-menu:focus-within .gptdj-account-popover {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+.gptdj-account-popover-head {
+  display: grid;
+  gap: 8px;
+}
+
+.gptdj-account-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.gptdj-netease-card {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--shell-border);
+  border-radius: 24px;
+  background: var(--panel-bg);
+  padding: 16px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.18);
+}
+
+.gptdj-netease-qr-wrap,
+.gptdj-netease-placeholder {
+  display: flex;
+  min-height: 208px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.gptdj-netease-qr {
+  width: min(100%, 220px);
+  height: auto;
+  border-radius: 16px;
+  background: #fff;
+  padding: 10px;
+}
+
+.gptdj-netease-placeholder {
+  color: rgba(111, 255, 199, 0.95);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+}
+
+.gptdj-netease-profile {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  border-radius: 18px;
+  border: 1px solid rgba(111, 255, 199, 0.16);
+  background: rgba(111, 255, 199, 0.06);
+  padding: 12px;
+}
+
+.gptdj-netease-profile-main {
+  display: flex;
+  min-width: 0;
+  gap: 12px;
+  align-items: center;
+}
+
+.gptdj-netease-avatar {
+  display: inline-flex;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(111, 255, 199, 0.12);
+  color: rgba(111, 255, 199, 0.95);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.gptdj-netease-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gptdj-netease-error {
+  margin: 0;
+  color: #ffb7ac;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.gptdj-side-card {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  border-radius: 20px;
+  padding: 14px;
+}
+
+.gptdj-side-card-button {
+  width: 100%;
+  border: 1px solid var(--shell-border);
+  color: inherit;
+  text-align: left;
+  transition: 160ms ease;
+}
+
+.gptdj-side-card-button:hover {
+  border-color: rgba(111, 255, 199, 0.3);
+  transform: translateY(-1px);
+}
+
+.gptdj-side-card-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+  transform: none;
+}
+
+.gptdj-side-card-button:disabled:hover {
+  border-color: var(--shell-border);
+  transform: none;
+}
+
+.gptdj-side-card-active {
+  border-color: rgba(111, 255, 199, 0.42);
+  background: rgba(111, 255, 199, 0.08);
+}
+
+.gptdj-side-rank {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: rgba(111, 255, 199, 0.12);
+  color: rgba(111, 255, 199, 0.95);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.gptdj-scene-card {
+  border-radius: 20px;
+  padding: 14px;
+}
+
+.gptdj-tool-btn {
+  border-radius: 18px;
+  padding: 14px 16px;
+  color: var(--text-primary);
+  text-align: left;
+  transition: 160ms ease;
+}
+
+.gptdj-tool-btn-compact {
+  width: auto;
+  min-width: 96px;
+  padding: 10px 14px;
+  text-align: center;
+}
+
+.gptdj-tool-btn:hover {
+  border-color: rgba(111, 255, 199, 0.32);
+  transform: translateY(-1px);
+}
+
+html[data-theme="day"] .gptdj-account-popover {
+  background: linear-gradient(180deg, rgba(245, 238, 228, 0.98), rgba(237, 229, 218, 0.96));
+}

@@ -1,0 +1,68 @@
+@keyframes gptdj-clock-breathe {
+  0%,
+  100% {
+    opacity: 0.92;
+    transform: translateY(0);
+    text-shadow: 0 0 16px rgba(255, 255, 255, 0.06);
+  }
+
+  50% {
+    opacity: 1;
+    transform: translateY(-1px);
+    text-shadow:
+      0 0 20px rgba(255, 255, 255, 0.1),
+      0 0 34px rgba(111, 255, 199, 0.08);
+  }
+}
+
+@keyframes gptdj-clock-scan {
+  0% {
+    transform: translateY(-108%);
+    opacity: 0;
+  }
+
+  20% {
+    opacity: 0.16;
+  }
+
+  100% {
+    transform: translateY(108%);
+    opacity: 0;
+  }
+}
+
+@keyframes gptdj-clock-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 10px rgba(111, 255, 199, 0.24);
+  }
+
+  50% {
+    transform: scale(1.22);
+    box-shadow: 0 0 18px rgba(111, 255, 199, 0.5);
+  }
+}
+
+@keyframes gptdj-clock-flicker {
+  0%,
+  100% {
+    opacity: 0.96;
+  }
+
+  8% {
+    opacity: 0.9;
+  }
+
+  10% {
+    opacity: 0.98;
+  }
+
+  52% {
+    opacity: 0.93;
+  }
+
+  54% {
+    opacity: 0.99;
+  }
+}
