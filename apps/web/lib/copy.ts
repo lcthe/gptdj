@@ -1,5 +1,4 @@
 import type { Language, PlaybackMode } from "../types/app";
-import type { ChatUiMessage } from "../types/chat";
 
 export const copy = {
   en: {
@@ -21,7 +20,7 @@ export const copy = {
     sendLabel: "Send",
     voicePlay: "Play",
     voiceStop: "Stop",
-    voiceAuto: "Auto Voice",
+    voiceAuto: "Auto Read",
     sidebarTitle: "Other",
     neteaseTitle: "NetEase Cloud Music",
     neteaseHint: "Scan to connect your account and load your own playlists.",
@@ -96,7 +95,7 @@ export const copy = {
     sendLabel: "发送",
     voicePlay: "播放",
     voiceStop: "停止",
-    voiceAuto: "自动朗读",
+    voiceAuto: "自动播报",
     sidebarTitle: "其他",
     neteaseTitle: "网易云音乐",
     neteaseHint: "扫码连接你的账号，然后加载你自己的歌单。",
@@ -153,47 +152,6 @@ export const copy = {
     tools: ["打开电台", "保存计划", "分享队列"]
   }
 } satisfies Record<Language, Record<string, string | string[]>>;
-
-export const initialChat: Record<Language, ChatUiMessage[]> = {
-  en: [
-    {
-      id: "assistant-1",
-      role: "assistant",
-      meta: "GPTDJ",
-      body:
-        "Welcome back to tonight's room. Give me a mood, a weather report, or a little piece of your night, and I'll line up something that fits.\n\nIf you want, I can cue tracks straight from your playlists, or I can put a few on-air picks in front of you and let you choose the next one.",
-      time: "20:42",
-      avatar: "GJ"
-    },
-    {
-      id: "user-1",
-      role: "user",
-      meta: "Listener",
-      body: "Late-night focus, soft vocals, and let it warm up slowly.",
-      time: "20:43",
-      avatar: "ME"
-    }
-  ],
-  zh: [
-    {
-      id: "assistant-1",
-      role: "assistant",
-      meta: "GPTDJ",
-      body:
-        "你先给我一个场景，我就能帮你把气氛和节奏顺下去。要是你愿意，我可以直接从你的歌单里给你排一轮，也可以先聊聊你想要的感觉。",
-      time: "20:42",
-      avatar: "GJ"
-    },
-    {
-      id: "user-1",
-      role: "user",
-      meta: "听众",
-      body: "想要偏深夜一点，人声别太密，能量慢慢往上走。",
-      time: "20:43",
-      avatar: "我"
-    }
-  ]
-};
 
 export const storageKeys = {
   language: "gptdj.language",

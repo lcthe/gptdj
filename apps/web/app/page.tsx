@@ -17,7 +17,8 @@ import {
   getRemoveFromQueueLabel
 } from "../lib/home";
 import { formatPlaybackTime as formatPlaybackTimeValue } from "../lib/player";
-import { copy, initialChat, playbackModeOrder, storageKeys } from "../lib/copy";
+import { copy, playbackModeOrder, storageKeys } from "../lib/copy";
+import { initialChat } from "../lib/default-chat";
 import { createUiMessage as createUiMessageValue } from "../lib/chat";
 import { getNeteaseSessionHeaders as getNeteaseSessionHeadersValue } from "../lib/netease";
 import { formatClockDate, formatClockTime, formatClockWeekday } from "../lib/time";
