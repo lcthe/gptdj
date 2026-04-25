@@ -154,6 +154,7 @@ export const copy = {
 } satisfies Record<Language, Record<string, string | string[]>>;
 
 export const storageKeys = {
+  chatSession: "gptdj.chat.session",
   language: "gptdj.language",
   theme: "gptdj.theme",
   volume: "gptdj.volume",

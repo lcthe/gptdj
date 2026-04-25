@@ -115,7 +115,8 @@ export default function HomePage() {
     messageLanguage: Language,
     body: string,
     id: string,
-    suggestions?: ChatSuggestionTrack[]
+    suggestions?: ChatSuggestionTrack[],
+    time?: string
   ): ChatUiMessage =>
     createUiMessageValue({
       assistantAvatar: "GJ",
@@ -126,6 +127,7 @@ export default function HomePage() {
       language: messageLanguage,
       role,
       suggestions,
+      time,
       userMeta: String(copy[messageLanguage].userMeta),
       zhUserAvatar: "我"
     });
@@ -164,11 +166,12 @@ export default function HomePage() {
           }
         : undefined,
       queue
-    },
-    onApplyAssistantPlan: applyAssistantPlan,
-    sendingMessage: sendingMessageValue,
-    storageKeyTtsAuto: storageKeys.ttsAuto
-  });
+      },
+      onApplyAssistantPlan: applyAssistantPlan,
+      sendingMessage: sendingMessageValue,
+      storageKeyChatSession: storageKeys.chatSession,
+      storageKeyTtsAuto: storageKeys.ttsAuto
+    });
 
   useEffect(() => {
     const savedLanguage = window.localStorage.getItem(storageKeys.language) as Language | null;

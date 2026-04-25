@@ -12,6 +12,16 @@ export type PromptTrack = {
 
 export type PromptRequest = {
   language: PromptLanguage;
+  memoryContext?: {
+    summary?: string;
+    profile?: {
+      favoriteArtists?: string[];
+      favoriteGenres?: string[];
+      favoriteScenarios?: string[];
+      dislikes?: string[];
+      responseTone?: string;
+    };
+  };
   libraryContext?: {
     profile?: {
       uid: number;

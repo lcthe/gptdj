@@ -24,6 +24,7 @@ export type ChatUiMessage = {
 
 export type ChatApiResponse = {
   ok: boolean;
+  chatSessionId?: string;
   message?: {
     role: "assistant";
     content: string;
@@ -35,5 +36,24 @@ export type ChatApiResponse = {
     tracks: ChatSuggestionTrack[];
   } | null;
   suggestions?: ChatSuggestionTrack[] | null;
+  error?: string;
+};
+
+export type ChatSessionHistoryResponse = {
+  ok: boolean;
+  session?: {
+    id: string;
+    language: "zh" | "en";
+    createdAt: string;
+    updatedAt: string;
+    lastMessageAt: string;
+  };
+  messages?: Array<{
+    role: "user" | "assistant";
+    content: string;
+    plan?: ChatApiResponse["plan"] | null;
+    suggestions?: ChatSuggestionTrack[] | null;
+    createdAt: string;
+  }>;
   error?: string;
 };

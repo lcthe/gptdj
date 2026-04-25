@@ -3,6 +3,15 @@ import cors from "@fastify/cors";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { env } from "./config/env";
+import {
+  appendChatMessages,
+  createOrUpdateChatSession,
+  getChatMemoryProfile,
+  getChatSession,
+  listChatSessionMessages,
+  listRecentChatMessages,
+  upsertChatMemoryProfile
+} from "./chat-memory-store";
 import { checkDatabaseHealth, closeDatabase } from "./db";
 import { chatRequestSchema, generateChatReply } from "./chat";
 import {
@@ -28,6 +37,7 @@ import {
   listPersistedSourcePlaylists,
   upsertNeteaseSourceAccount
 } from "./music-source-store";
+import { inferMemoryProfile } from "./memory-inference";
 import {
   clearNeteaseSession,
   closeSessionStore,
@@ -499,8 +509,37 @@ app.post("/api/chat", async (request, reply) => {
     const sessionId = getRequestSessionId(request);
     const session = sessionId ? await getNeteaseSession(sessionId) : null;
     const libraryContext = await buildChatLibraryContext(session);
+    const persistedSource = session
+      ? {
+          sourceType: "netease",
+          sourceUserId: String(session.profile.uid)
+        }
+      : undefined;
+    const chatSessionId = await createOrUpdateChatSession({
+      sessionId: parsed.data.chatSessionId,
+      language: parsed.data.language,
+      source: persistedSource
+    });
+    const memorySource =
+      persistedSource ||
+      ({
+        sourceType: "chat-session",
+        sourceUserId: chatSessionId
+      } as const);
+    const memoryProfile = await getChatMemoryProfile(memorySource);
+    const recentPersistedMessages =
+      parsed.data.chatSessionId && parsed.data.messages.length <= 3 ? await listRecentChatMessages(chatSessionId) : [];
+    const recentRequestMessages = parsed.data.messages.slice(-12);
+    const combinedMessages = [...recentPersistedMessages, ...recentRequestMessages].filter(
+      (item, index, items) =>
+        index === 0 ||
+        item.role !== items[index - 1].role ||
+        item.content.trim() !== items[index - 1].content.trim()
+    );
     const result = await generateChatReply({
       ...parsed.data,
+      messages: combinedMessages,
+      memoryContext: memoryProfile,
       libraryContext: libraryContext
         ? {
             ...libraryContext,
@@ -509,8 +548,43 @@ app.post("/api/chat", async (request, reply) => {
         : parsed.data.libraryContext
     });
 
+    const latestUserMessage = parsed.data.messages[parsed.data.messages.length - 1];
+
+    if (latestUserMessage?.role === "user") {
+      await appendChatMessages(chatSessionId, [
+        {
+          role: "user",
+          content: latestUserMessage.content
+        },
+        {
+          role: "assistant",
+          content: result.content,
+          plan: result.plan || null,
+          suggestions: result.suggestions || []
+        }
+      ]);
+
+      const nextMemory = await inferMemoryProfile({
+        language: parsed.data.language,
+        existingSummary: memoryProfile.summary,
+        existingProfile: memoryProfile.profile,
+        userMessage: latestUserMessage.content,
+        assistantReply: result.content
+      }).catch(() => null);
+
+      if (nextMemory) {
+        await upsertChatMemoryProfile({
+          source: memorySource,
+          language: parsed.data.language,
+          summary: nextMemory.summary,
+          profile: nextMemory.profile
+        });
+      }
+    }
+
     return {
       ok: true,
+      chatSessionId,
       message: {
         role: "assistant",
         content: result.content
@@ -834,6 +908,51 @@ app.get("/api/netease/session/:sessionId", async (request, reply) => {
     return {
       ok: false,
       error: message
+    };
+  }
+});
+
+app.get("/api/chat/sessions/:chatSessionId", async (request, reply) => {
+  const params = z
+    .object({
+      chatSessionId: z.string().min(1)
+    })
+    .safeParse(request.params);
+
+  if (!params.success) {
+    reply.status(400);
+
+    return {
+      ok: false,
+      error: "Invalid chat session id"
+    };
+  }
+
+  try {
+    const session = await getChatSession(params.data.chatSessionId);
+
+    if (!session) {
+      reply.status(404);
+
+      return {
+        ok: false,
+        error: "Chat session not found"
+      };
+    }
+
+    const messages = await listChatSessionMessages(params.data.chatSessionId);
+
+    return {
+      ok: true,
+      session,
+      messages
+    };
+  } catch (error) {
+    reply.status(500);
+
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Failed to load chat session"
     };
   }
 });

@@ -55,9 +55,24 @@ const libraryContextSchema = z.object({
     .optional()
 });
 
+const memoryContextSchema = z.object({
+  summary: z.string().default(""),
+  profile: z
+    .object({
+      favoriteArtists: z.array(z.string()).default([]),
+      favoriteGenres: z.array(z.string()).default([]),
+      favoriteScenarios: z.array(z.string()).default([]),
+      dislikes: z.array(z.string()).default([]),
+      responseTone: z.string().default("")
+    })
+    .optional()
+});
+
 export const chatRequestSchema = z.object({
+  chatSessionId: z.string().min(1).optional(),
   messages: z.array(chatMessageSchema).min(1),
   language: z.enum(["zh", "en"]).default("zh"),
+  memoryContext: memoryContextSchema.optional(),
   libraryContext: libraryContextSchema.optional()
 });
 

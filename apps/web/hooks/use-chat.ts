@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { composeAssistantReply } from "../lib/chat";
 import type { Language } from "../types/app";
-import type { ChatApiResponse, ChatSuggestionTrack, ChatUiMessage } from "../types/chat";
+import type { ChatApiResponse, ChatSessionHistoryResponse, ChatSuggestionTrack, ChatUiMessage } from "../types/chat";
 import type { QueueItem } from "../types/player";
 
 type UseChatOptions = {
@@ -14,7 +14,8 @@ type UseChatOptions = {
     language: Language,
     body: string,
     id: string,
-    suggestions?: ChatSuggestionTrack[]
+    suggestions?: ChatSuggestionTrack[],
+    time?: string
   ) => ChatUiMessage;
   getHeaders: () => Record<string, string>;
   initialMessages: ChatUiMessage[];
@@ -31,6 +32,7 @@ type UseChatOptions = {
   };
   onApplyAssistantPlan: (plan: ChatApiResponse["plan"], language: Language) => void;
   sendingMessage: ChatUiMessage;
+  storageKeyChatSession: string;
   storageKeyTtsAuto: string;
 };
 
@@ -44,10 +46,13 @@ export function useChat({
   libraryContext,
   onApplyAssistantPlan,
   sendingMessage,
+  storageKeyChatSession,
   storageKeyTtsAuto
 }: UseChatOptions) {
   const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
   const ttsAudioUrlRef = useRef("");
+  const createMessageRef = useRef(createMessage);
+  const getHeadersRef = useRef(getHeaders);
   const [chatMessages, setChatMessages] = useState<ChatUiMessage[]>(initialMessages);
   const [chatInput, setChatInput] = useState("");
   const [chatError, setChatError] = useState("");
@@ -56,14 +61,25 @@ export function useChat({
   const [ttsAutoEnabled, setTtsAutoEnabled] = useState(false);
   const [speakingMessageId, setSpeakingMessageId] = useState("");
   const [loadingVoiceMessageId, setLoadingVoiceMessageId] = useState("");
+  const [chatSessionId, setChatSessionId] = useState("");
+
+  useEffect(() => {
+    createMessageRef.current = createMessage;
+    getHeadersRef.current = getHeaders;
+  }, [createMessage, getHeaders]);
 
   useEffect(() => {
     const savedTtsAuto = window.localStorage.getItem(storageKeyTtsAuto);
+    const savedChatSessionId = window.localStorage.getItem(storageKeyChatSession);
 
     if (savedTtsAuto === "true") {
       setTtsAutoEnabled(true);
     }
-  }, [storageKeyTtsAuto]);
+
+    if (savedChatSessionId) {
+      setChatSessionId(savedChatSessionId);
+    }
+  }, [storageKeyChatSession, storageKeyTtsAuto]);
 
   useEffect(() => {
     if (!chatStarted) {
@@ -74,6 +90,15 @@ export function useChat({
   useEffect(() => {
     window.localStorage.setItem(storageKeyTtsAuto, String(ttsAutoEnabled));
   }, [storageKeyTtsAuto, ttsAutoEnabled]);
+
+  useEffect(() => {
+    if (!chatSessionId) {
+      window.localStorage.removeItem(storageKeyChatSession);
+      return;
+    }
+
+    window.localStorage.setItem(storageKeyChatSession, chatSessionId);
+  }, [chatSessionId, storageKeyChatSession]);
 
   const canUseSpeechSynthesis = typeof window !== "undefined" && "speechSynthesis" in window;
 
@@ -205,6 +230,61 @@ export function useChat({
     void speakAssistantMessage(latestMessage);
   }, [chatMessages, chatStarted, isSending, speakingMessageId, ttsAutoEnabled]);
 
+  useEffect(() => {
+    if (!chatSessionId || chatStarted) {
+      return;
+    }
+
+    let cancelled = false;
+
+    const restoreChatSession = async () => {
+      try {
+        const response = await fetch(`${apiBaseUrl}/api/chat/sessions/${chatSessionId}`, {
+          headers: {
+            ...getHeadersRef.current()
+          }
+        });
+        const data = (await response.json()) as ChatSessionHistoryResponse;
+
+        if (!response.ok || !data.ok || !data.messages?.length || cancelled) {
+          if (response.status === 404 && !cancelled) {
+            setChatSessionId("");
+          }
+
+          return;
+        }
+
+        setChatStarted(true);
+        setChatMessages(
+          data.messages.map((message, index) =>
+            createMessageRef.current(
+              message.role,
+              language,
+              message.role === "assistant" ? composeAssistantReply(language, message.content, message.plan) : message.content,
+              `${message.role}-${index}-${Date.parse(message.createdAt || "") || index}`,
+              message.role === "assistant" ? message.suggestions || undefined : undefined,
+              message.createdAt
+                ? new Intl.DateTimeFormat(language === "zh" ? "zh-CN" : "en-US", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    hour12: false
+                  }).format(new Date(message.createdAt))
+                : undefined
+            )
+          )
+        );
+      } catch {
+        // Leave chat state as-is when restore fails.
+      }
+    };
+
+    void restoreChatSession();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [apiBaseUrl, chatSessionId, chatStarted, language]);
+
   const submitChat = async () => {
     const trimmedInput = chatInput.trim();
 
@@ -229,6 +309,7 @@ export function useChat({
           ...getHeaders()
         },
         body: JSON.stringify({
+          chatSessionId: chatSessionId || undefined,
           language,
           libraryContext: {
             currentQueue: libraryContext.queue.map((item) => ({
@@ -258,6 +339,10 @@ export function useChat({
 
       if (!response.ok || !data.ok || !data.message?.content) {
         throw new Error(data.error || chatErrorMessage);
+      }
+
+      if (data.chatSessionId) {
+        setChatSessionId(data.chatSessionId);
       }
 
       setChatMessages((current) => [
