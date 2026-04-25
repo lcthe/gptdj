@@ -3,13 +3,19 @@
 import { useEffect, useRef, useState } from "react";
 import { composeAssistantReply } from "../lib/chat";
 import type { Language } from "../types/app";
-import type { ChatApiResponse, ChatUiMessage } from "../types/chat";
+import type { ChatApiResponse, ChatSuggestionTrack, ChatUiMessage } from "../types/chat";
 import type { QueueItem } from "../types/player";
 
 type UseChatOptions = {
   apiBaseUrl: string;
   chatErrorMessage: string;
-  createMessage: (role: "user" | "assistant", language: Language, body: string, id: string) => ChatUiMessage;
+  createMessage: (
+    role: "user" | "assistant",
+    language: Language,
+    body: string,
+    id: string,
+    suggestions?: ChatSuggestionTrack[]
+  ) => ChatUiMessage;
   getHeaders: () => Record<string, string>;
   initialMessages: ChatUiMessage[];
   language: Language;
@@ -49,6 +55,7 @@ export function useChat({
   const [chatStarted, setChatStarted] = useState(false);
   const [ttsAutoEnabled, setTtsAutoEnabled] = useState(false);
   const [speakingMessageId, setSpeakingMessageId] = useState("");
+  const [loadingVoiceMessageId, setLoadingVoiceMessageId] = useState("");
 
   useEffect(() => {
     const savedTtsAuto = window.localStorage.getItem(storageKeyTtsAuto);
@@ -82,11 +89,13 @@ export function useChat({
     }
 
     if (!canUseSpeechSynthesis) {
+      setLoadingVoiceMessageId("");
       setSpeakingMessageId("");
       return;
     }
 
     window.speechSynthesis.cancel();
+    setLoadingVoiceMessageId("");
     setSpeakingMessageId("");
   };
 
@@ -107,6 +116,7 @@ export function useChat({
     }
 
     stopSpeaking();
+    setLoadingVoiceMessageId(message.id);
 
     try {
       const response = await fetch(`${apiBaseUrl}/api/tts/speak`, {
@@ -127,13 +137,17 @@ export function useChat({
 
         ttsAudioRef.current = audio;
         ttsAudioUrlRef.current = audioUrl;
-        audio.onplay = () => setSpeakingMessageId(message.id);
+        audio.onplay = () => {
+          setLoadingVoiceMessageId("");
+          setSpeakingMessageId(message.id);
+        };
         audio.onended = () => {
           if (ttsAudioUrlRef.current) {
             URL.revokeObjectURL(ttsAudioUrlRef.current);
             ttsAudioUrlRef.current = "";
           }
           ttsAudioRef.current = null;
+          setLoadingVoiceMessageId((current) => (current === message.id ? "" : current));
           setSpeakingMessageId((current) => (current === message.id ? "" : current));
         };
         audio.onerror = () => {
@@ -142,6 +156,7 @@ export function useChat({
             ttsAudioUrlRef.current = "";
           }
           ttsAudioRef.current = null;
+          setLoadingVoiceMessageId((current) => (current === message.id ? "" : current));
           setSpeakingMessageId((current) => (current === message.id ? "" : current));
         };
         await audio.play();
@@ -152,6 +167,7 @@ export function useChat({
     }
 
     if (!canUseSpeechSynthesis) {
+      setLoadingVoiceMessageId("");
       return;
     }
 
@@ -159,9 +175,18 @@ export function useChat({
     utterance.lang = language === "zh" ? "zh-CN" : "en-US";
     utterance.rate = 1;
     utterance.pitch = 1;
-    utterance.onstart = () => setSpeakingMessageId(message.id);
-    utterance.onend = () => setSpeakingMessageId((current) => (current === message.id ? "" : current));
-    utterance.onerror = () => setSpeakingMessageId((current) => (current === message.id ? "" : current));
+    utterance.onstart = () => {
+      setLoadingVoiceMessageId("");
+      setSpeakingMessageId(message.id);
+    };
+    utterance.onend = () => {
+      setLoadingVoiceMessageId((current) => (current === message.id ? "" : current));
+      setSpeakingMessageId((current) => (current === message.id ? "" : current));
+    };
+    utterance.onerror = () => {
+      setLoadingVoiceMessageId((current) => (current === message.id ? "" : current));
+      setSpeakingMessageId((current) => (current === message.id ? "" : current));
+    };
 
     window.speechSynthesis.speak(utterance);
   };
@@ -241,7 +266,8 @@ export function useChat({
           "assistant",
           language,
           composeAssistantReply(language, data.message!.content, data.plan),
-          `assistant-${Date.now()}`
+          `assistant-${Date.now()}`,
+          data.suggestions || undefined
         )
       ]);
 
@@ -264,6 +290,7 @@ export function useChat({
     sendingMessage,
     setChatInput,
     setChatMessages,
+    loadingVoiceMessageId,
     speakingMessageId,
     speakAssistantMessage,
     submitChat,

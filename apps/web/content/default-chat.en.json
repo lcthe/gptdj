@@ -1,0 +1,18 @@
+[
+  {
+    "id": "assistant-1",
+    "role": "assistant",
+    "meta": "GPTDJ",
+    "body": "Welcome to GPTDJ radio. Give me a mood, a weather report, or just a little piece of what you're feeling, and I'll line up something that fits.\n\nIf you want, I can cue tracks straight from your playlists, or I can put a few radio picks in front of you and let you choose the next one.",
+    "time": "20:42",
+    "avatar": "GJ"
+  },
+  {
+    "id": "user-1",
+    "role": "user",
+    "meta": "Listener",
+    "body": "Late-night focus, soft vocals, and let it warm up slowly.",
+    "time": "20:43",
+    "avatar": "ME"
+  }
+]

@@ -1,5 +1,16 @@
 export type ChatRole = "user" | "assistant";
 
+export type ChatSuggestionTrack = {
+  sourcePlaylistId?: string;
+  sourceTrackId: string;
+  title: string;
+  artist: string;
+  album: string;
+  durationMs: number;
+  positionIndex?: number;
+  note?: string;
+};
+
 export type ChatUiMessage = {
   id: string;
   role: ChatRole;
@@ -7,6 +18,8 @@ export type ChatUiMessage = {
   body: string;
   time: string;
   avatar: string;
+  avatarImageUrl?: string;
+  suggestions?: ChatSuggestionTrack[];
 };
 
 export type ChatApiResponse = {
@@ -19,15 +32,8 @@ export type ChatApiResponse = {
     mode: "keep_queue" | "append_queue" | "replace_queue";
     title: string;
     reason: string;
-    tracks: Array<{
-      sourcePlaylistId?: string;
-      sourceTrackId: string;
-      title: string;
-      artist: string;
-      album: string;
-      durationMs: number;
-      positionIndex?: number;
-    }>;
+    tracks: ChatSuggestionTrack[];
   } | null;
+  suggestions?: ChatSuggestionTrack[] | null;
   error?: string;
 };

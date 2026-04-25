@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { getResolvedLlmConfig, type LlmProvider } from "./llm-config";
+import { buildChatSystemPrompt } from "./prompts/build-chat-prompt";
 
 const chatMessageSchema = z.object({
   role: z.enum(["system", "user", "assistant"]),
@@ -71,15 +72,16 @@ const chatPlanSchema = z.object({
   tracks: z.array(chatTrackSchema).default([])
 });
 
+const suggestionTrackSchema = chatTrackSchema.extend({
+  note: z.string().min(1).optional()
+});
+type ChatSuggestionTrack = z.infer<typeof suggestionTrackSchema>;
+
 const structuredReplySchema = z.object({
   reply: z.string().min(1),
-  plan: chatPlanSchema.nullable().optional()
+  plan: chatPlanSchema.nullable().optional(),
+  suggestions: z.array(suggestionTrackSchema).max(4).nullable().optional()
 });
-
-const systemPrompts = {
-  en: "You are Claudio, an AI DJ for GPTDJ. Reply conversationally, warmly, and concisely. Help shape music mood, pacing, and listening plans.",
-  zh: "你是 GPTDJ 里的 AI DJ Claudio。请用自然、温暖、简洁的方式回复，帮助用户调整音乐氛围、节奏与收听计划。"
-} as const;
 
 const createUrl = (baseUrl: string, path: string) => {
   return `${baseUrl.replace(/\/$/, "")}${path}`;
@@ -117,105 +119,6 @@ const normalizeOpenAiContent = (content: unknown) => {
   return "";
 };
 
-const buildLibraryPrompt = (request: ChatRequest) => {
-  if (!request.libraryContext || request.libraryContext.playlists.length === 0) {
-    return "";
-  }
-
-  const profileSummary = request.libraryContext.profile
-    ? request.language === "zh"
-      ? `当前用户：${request.libraryContext.profile.nickname || "已登录用户"}（UID ${request.libraryContext.profile.uid}）`
-      : `Current listener: ${request.libraryContext.profile.nickname || "signed-in user"} (UID ${request.libraryContext.profile.uid})`
-    : "";
-
-  const queueSummary =
-    request.libraryContext.currentQueue.length > 0
-      ? request.language === "zh"
-        ? `当前播放队列：${request.libraryContext.currentQueue
-            .slice(0, 8)
-            .map((item, index) => `${index + 1}. ${item.title} - ${item.artist}`)
-            .join(" | ")}`
-        : `Current queue: ${request.libraryContext.currentQueue
-            .slice(0, 8)
-            .map((item, index) => `${index + 1}. ${item.title} - ${item.artist}`)
-            .join(" | ")}`
-      : request.language === "zh"
-        ? "当前播放队列为空。"
-        : "Current queue is empty.";
-
-  const playbackSummary = request.libraryContext.currentPlayback
-    ? request.language === "zh"
-      ? `当前播放状态：${request.libraryContext.currentPlayback.isPlaying ? "正在播放" : "已暂停"}；当前歌曲：${
-          request.libraryContext.currentPlayback.title || "暂无"
-        } - ${request.libraryContext.currentPlayback.artist || "未知艺术家"}；进度：${
-          request.libraryContext.currentPlayback.currentTime || "00:00"
-        } / ${request.libraryContext.currentPlayback.duration || "00:00"}`
-      : `Playback status: ${request.libraryContext.currentPlayback.isPlaying ? "playing" : "paused"}; current track ${
-          request.libraryContext.currentPlayback.title || "none"
-        } - ${request.libraryContext.currentPlayback.artist || "unknown artist"}; progress ${
-          request.libraryContext.currentPlayback.currentTime || "00:00"
-        } / ${request.libraryContext.currentPlayback.duration || "00:00"}`
-    : "";
-
-  const playlistsSummary = request.libraryContext.playlists
-    .map((playlist) => {
-      const tracks = playlist.tracks
-        .slice(0, 10)
-        .map(
-          (track) =>
-            `${track.positionIndex !== undefined ? `${track.positionIndex + 1}. ` : ""}${track.title} - ${track.artist} [${
-              track.sourceTrackId
-            }]`
-        )
-        .join(" | ");
-
-      return request.language === "zh"
-        ? `歌单 ${playlist.title} (id=${playlist.sourcePlaylistId}, 共 ${playlist.trackCount} 首): ${tracks || "无曲目摘要"}`
-        : `Playlist ${playlist.title} (id=${playlist.sourcePlaylistId}, ${playlist.trackCount} tracks): ${tracks || "no track summary"}`;
-    })
-    .join("\n");
-
-  return request.language === "zh"
-    ? `
-你可以使用下面这份“用户已同步音乐库”来做推荐和排队，只能从库里的歌曲中选歌，不要虚构不存在的歌曲。
-${profileSummary}
-${queueSummary}
-${playbackSummary}
-已同步歌单与歌曲摘要：
-${playlistsSummary}
-
-请返回严格 JSON，不要输出 markdown，不要加代码块。格式必须是：
-{"reply":"给用户的自然语言回复","plan":{"mode":"keep_queue|append_queue|replace_queue","title":"本次计划标题","reason":"为什么这样排","tracks":[{"sourcePlaylistId":"歌单id","sourceTrackId":"曲目id","title":"歌名","artist":"歌手","album":"专辑","durationMs":0,"positionIndex":0}]}}
-
-说明：
-- keep_queue: 保留当前队列，不改播放器，tracks 可以为空
-- append_queue: 把新歌追加到当前队列后面，tracks 至少 1 首
-- replace_queue: 直接替换当前队列，tracks 至少 1 首
-
-如果暂时不适合改队列，就返回：
-{"reply":"给用户的自然语言回复","plan":null}
-`
-    : `
-You may use the synced music library below to recommend and plan playback. Only pick tracks that exist in the library. Do not invent songs.
-${profileSummary}
-${queueSummary}
-${playbackSummary}
-Synced playlists and track summary:
-${playlistsSummary}
-
-Return strict JSON only. No markdown, no code fences. The format must be:
-{"reply":"natural language reply for the listener","plan":{"mode":"keep_queue|append_queue|replace_queue","title":"plan title","reason":"why this queue works","tracks":[{"sourcePlaylistId":"playlist id","sourceTrackId":"track id","title":"track title","artist":"artist","album":"album","durationMs":0,"positionIndex":0}]}}
-
-Rules:
-- keep_queue: keep the current queue unchanged, tracks may be empty
-- append_queue: append tracks to the current queue, tracks must contain at least 1 item
-- replace_queue: replace the current queue entirely, tracks must contain at least 1 item
-
-If you should not change the queue yet, return:
-{"reply":"natural language reply for the listener","plan":null}
-`;
-};
-
 const extractJsonObject = (raw: string) => {
   const trimmed = raw.trim();
 
@@ -233,8 +136,89 @@ const extractJsonObject = (raw: string) => {
   return trimmed.slice(start, end + 1);
 };
 
+const normalizeLookupText = (value: string) => value.trim().toLowerCase();
+
+const resolveLibraryTrack = (
+  track: ChatTrack | ChatSuggestionTrack,
+  request: ChatRequest
+): (ChatTrack & { note?: string }) | null => {
+  const playlists = request.libraryContext?.playlists || [];
+
+  if (playlists.length === 0) {
+    return null;
+  }
+
+  const allTracks = playlists.flatMap((playlist) =>
+    playlist.tracks.map((libraryTrack) => ({
+      ...libraryTrack,
+      sourcePlaylistId: libraryTrack.sourcePlaylistId || playlist.sourcePlaylistId
+    }))
+  );
+
+  const byTrackId = allTracks.find((item) => item.sourceTrackId === track.sourceTrackId);
+
+  if (byTrackId) {
+    return {
+      ...byTrackId,
+      note: "note" in track ? track.note : undefined
+    };
+  }
+
+  const normalizedTitle = normalizeLookupText(track.title);
+  const normalizedArtist = normalizeLookupText(track.artist || "");
+  const normalizedAlbum = normalizeLookupText(track.album || "");
+
+  const byMetadata = allTracks.find((item) => {
+    if (normalizeLookupText(item.title) !== normalizedTitle) {
+      return false;
+    }
+
+    if (normalizedArtist && normalizeLookupText(item.artist || "") !== normalizedArtist) {
+      return false;
+    }
+
+    if (normalizedAlbum && normalizeLookupText(item.album || "") !== normalizedAlbum) {
+      return false;
+    }
+
+    return true;
+  });
+
+  if (!byMetadata) {
+    return null;
+  }
+
+  return {
+    ...byMetadata,
+    note: "note" in track ? track.note : undefined
+  };
+};
+
+const resolveLibraryTracks = (tracks: ChatTrack[], request: ChatRequest) => {
+  return tracks
+    .map((track) => resolveLibraryTrack(track, request))
+    .filter((track): track is ChatTrack => Boolean(track));
+};
+
+const resolveSuggestionTracks = (tracks: ChatSuggestionTrack[], request: ChatRequest) => {
+  const deduped = new Map<string, ChatSuggestionTrack>();
+
+  for (const track of tracks) {
+    const resolved = resolveLibraryTrack(track, request);
+
+    if (!resolved) {
+      continue;
+    }
+
+    deduped.set(resolved.sourceTrackId, resolved);
+  }
+
+  return Array.from(deduped.values()).slice(0, 4);
+};
+
 const normalizeStructuredReply = (rawContent: string, request: ChatRequest) => {
   const jsonCandidate = extractJsonObject(rawContent);
+  const hasLibrary = Boolean(request.libraryContext?.playlists.length);
 
   if (!jsonCandidate) {
     return {
@@ -244,7 +228,8 @@ const normalizeStructuredReply = (rawContent: string, request: ChatRequest) => {
         title: string;
         reason: string;
         tracks: ChatTrack[];
-      }
+      },
+      suggestions: [] as Array<ChatTrack & { note?: string }>
     };
   }
 
@@ -255,7 +240,8 @@ const normalizeStructuredReply = (rawContent: string, request: ChatRequest) => {
   } catch {
     return {
       content: rawContent,
-      plan: null
+      plan: null,
+      suggestions: []
     };
   }
 
@@ -264,13 +250,27 @@ const normalizeStructuredReply = (rawContent: string, request: ChatRequest) => {
   if (!parsed.success) {
     return {
       content: rawContent,
-      plan: null
+      plan: null,
+      suggestions: []
     };
   }
 
+  const resolvedPlan =
+    hasLibrary && parsed.data.plan
+      ? {
+          ...parsed.data.plan,
+          tracks: resolveLibraryTracks(parsed.data.plan.tracks, request)
+        }
+      : null;
+  const resolvedSuggestions = hasLibrary ? resolveSuggestionTracks(parsed.data.suggestions || [], request) : [];
+
   return {
     content: parsed.data.reply,
-    plan: request.libraryContext?.playlists.length ? parsed.data.plan || null : null
+    plan:
+      resolvedPlan && (resolvedPlan.mode === "keep_queue" || resolvedPlan.tracks.length > 0)
+        ? resolvedPlan
+        : null,
+    suggestions: resolvedSuggestions
   };
 };
 
@@ -320,7 +320,7 @@ const callAnthropic = async (
   config: ReturnType<typeof getResolvedLlmConfig>,
   request: ChatRequest
 ) => {
-  const system = systemPrompts[request.language];
+  const system = buildChatSystemPrompt(request);
   const messages = request.messages
     .filter((item) => item.role !== "system")
     .map((item) => ({
@@ -387,6 +387,7 @@ export const generateChatReply = async (input: unknown) => {
     return {
       content: normalized.content,
       plan: normalized.plan,
+      suggestions: normalized.suggestions,
       provider: config.provider,
       model: config.model
     };
@@ -395,7 +396,7 @@ export const generateChatReply = async (input: unknown) => {
   const messages: ChatMessage[] = [
     {
       role: "system",
-      content: `${systemPrompts[request.language]}${buildLibraryPrompt(request)}`
+      content: buildChatSystemPrompt(request)
     },
     ...request.messages
   ];
@@ -406,6 +407,7 @@ export const generateChatReply = async (input: unknown) => {
   return {
     content: normalized.content,
     plan: normalized.plan,
+    suggestions: normalized.suggestions,
     provider: config.provider,
     model: config.model
   };

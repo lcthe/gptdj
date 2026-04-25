@@ -11,9 +11,9 @@ export const copy = {
     nowPlaying: "Now Playing",
     queue: "Up Next",
     inputPlaceholder: "Say something to the GJ...",
-    assistantMeta: "AI DJ",
+    assistantMeta: "GPTDJ",
     userMeta: "Listener",
-    sending: "Claudio is preparing the next response...",
+    sending: "GPTDJ is preparing the next response...",
     chatError: "Chat request failed. Please check the provider config.",
     onAir: "LIVE",
     chatTitle: "Chat Room",
@@ -34,6 +34,7 @@ export const copy = {
     neteaseConnected: "Connected",
     neteasePlaylists: "My Playlists",
     neteaseTracks: "Playlist Tracks",
+    neteaseTracksLoading: "Loading playlist tracks...",
     neteaseSelectPlaylist: "Select a playlist to inspect synced tracks.",
     neteaseEmpty: "No playlists loaded yet.",
     neteaseConnectError: "Connection failed. Please try again.",
@@ -85,9 +86,9 @@ export const copy = {
     nowPlaying: "当前播放",
     queue: "下一首",
     inputPlaceholder: "想和 GJ 说点什么...",
-    assistantMeta: "AI DJ",
+    assistantMeta: "GPTDJ",
     userMeta: "听众",
-    sending: "Claudio 正在准备下一条回复...",
+    sending: "GPTDJ 正在准备下一条回复...",
     chatError: "聊天请求失败，请检查模型配置。",
     onAir: "直播中",
     chatTitle: "聊天区",
@@ -108,6 +109,7 @@ export const copy = {
     neteaseConnected: "已连接",
     neteasePlaylists: "我的歌单",
     neteaseTracks: "歌单歌曲",
+    neteaseTracksLoading: "正在加载歌单歌曲...",
     neteaseSelectPlaylist: "点击一个歌单，查看已经同步进库的歌曲列表。",
     neteaseEmpty: "还没有加载到歌单。",
     neteaseConnectError: "连接失败，请稍后重试。",
@@ -157,16 +159,17 @@ export const initialChat: Record<Language, ChatUiMessage[]> = {
     {
       id: "assistant-1",
       role: "assistant",
-      meta: "AI DJ",
-      body: "I can keep the room quiet and smooth. Tell me your mood and I will shape the next tracks around it.",
+      meta: "GPTDJ",
+      body:
+        "Welcome back to tonight's room. Give me a mood, a weather report, or a little piece of your night, and I'll line up something that fits.\n\nIf you want, I can cue tracks straight from your playlists, or I can put a few on-air picks in front of you and let you choose the next one.",
       time: "20:42",
-      avatar: "AI"
+      avatar: "GJ"
     },
     {
       id: "user-1",
       role: "user",
       meta: "Listener",
-      body: "Keep it calm, low lyric density, and let the energy rise slowly.",
+      body: "Late-night focus, soft vocals, and let it warm up slowly.",
       time: "20:43",
       avatar: "ME"
     }
@@ -175,16 +178,17 @@ export const initialChat: Record<Language, ChatUiMessage[]> = {
     {
       id: "assistant-1",
       role: "assistant",
-      meta: "AI DJ",
-      body: "我可以帮你把节奏放轻一点。你告诉我情绪和场景，我来安排接下来的歌。",
+      meta: "GPTDJ",
+      body:
+        "你先给我一个场景，我就能帮你把气氛和节奏顺下去。要是你愿意，我可以直接从你的歌单里给你排一轮，也可以先聊聊你想要的感觉。",
       time: "20:42",
-      avatar: "AI"
+      avatar: "GJ"
     },
     {
       id: "user-1",
       role: "user",
       meta: "听众",
-      body: "保持安静一点，少一点歌词，能量慢慢往上走。",
+      body: "想要偏深夜一点，人声别太密，能量慢慢往上走。",
       time: "20:43",
       avatar: "我"
     }

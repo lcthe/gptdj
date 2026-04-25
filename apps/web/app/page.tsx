@@ -22,7 +22,7 @@ import { createUiMessage as createUiMessageValue } from "../lib/chat";
 import { getNeteaseSessionHeaders as getNeteaseSessionHeadersValue } from "../lib/netease";
 import { formatClockDate, formatClockTime, formatClockWeekday } from "../lib/time";
 import type { Language, ThemeMode } from "../types/app";
-import type { ChatRole, ChatUiMessage } from "../types/chat";
+import type { ChatRole, ChatSuggestionTrack, ChatUiMessage } from "../types/chat";
 
 const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
 const neteaseSessionCookieName = "gptdj_netease_session";
@@ -31,27 +31,12 @@ const audioProxyPath = "/api/audio";
 const formatPlaybackTime = (seconds: number) => formatPlaybackTimeValue(seconds);
 const getNeteaseSessionHeaders = () => getNeteaseSessionHeadersValue(neteaseSessionCookieName);
 
-const createUiMessage = (
-  role: ChatRole,
-  language: Language,
-  body: string,
-  id: string
-): ChatUiMessage =>
-  createUiMessageValue({
-    assistantMeta: String(copy[language].assistantMeta),
-    body,
-    id,
-    language,
-    role,
-    userMeta: String(copy[language].userMeta),
-    zhUserAvatar: "\u6211"
-  });
-
 export default function HomePage() {
   const chatStageRef = useRef<HTMLDivElement>(null);
   const [language, setLanguage] = useState<Language>("zh");
   const [theme, setTheme] = useState<ThemeMode>("night");
   const [clockNow, setClockNow] = useState(() => new Date());
+  const [addedSuggestionKeys, setAddedSuggestionKeys] = useState<string[]>([]);
   const {
     applyAssistantPlan,
     currentPlaybackTime,
@@ -86,45 +71,6 @@ export default function HomePage() {
       volume: storageKeys.volume
     }
   });
-  const text = copy[language];
-  const sendingMessageValue = createUiMessage("assistant", language, String(text.sending), "sending");
-  const {
-    chatError,
-    chatInput,
-    chatMessages,
-    chatStarted,
-    isSending,
-    setChatInput,
-    setChatMessages,
-    speakingMessageId,
-    speakAssistantMessage,
-    submitChat,
-    ttsAutoEnabled,
-    setTtsAutoEnabled
-  } = useChat({
-    apiBaseUrl,
-    chatErrorMessage: String(text.chatError),
-    createMessage: createUiMessage,
-    getHeaders: getNeteaseSessionHeaders,
-    initialMessages: initialChat[language],
-    language,
-    libraryContext: {
-      currentPlaybackTime: formatPlaybackTime(currentPlaybackTime),
-      currentTrack: currentTrack
-        ? {
-            title: currentTrack.title,
-            artist: currentTrack.artist,
-            duration: currentTrack.duration,
-            isPlaying
-          }
-        : undefined,
-      queue
-    },
-    onApplyAssistantPlan: applyAssistantPlan,
-    sendingMessage: sendingMessageValue,
-    storageKeyTtsAuto: storageKeys.ttsAuto
-  });
-
   const {
     loadPlaylistTracks,
     logoutNetease,
@@ -163,6 +109,66 @@ export default function HomePage() {
     onResetPlayer: resetPlayerState
   });
 
+  const createUiMessage = (
+    role: ChatRole,
+    messageLanguage: Language,
+    body: string,
+    id: string,
+    suggestions?: ChatSuggestionTrack[]
+  ): ChatUiMessage =>
+    createUiMessageValue({
+      assistantAvatar: "GJ",
+      assistantMeta: String(copy[messageLanguage].assistantMeta),
+      avatarImageUrl: role === "user" ? neteaseProfile?.avatarUrl : undefined,
+      body,
+      id,
+      language: messageLanguage,
+      role,
+      suggestions,
+      userMeta: String(copy[messageLanguage].userMeta),
+      zhUserAvatar: "我"
+    });
+
+  const text = copy[language];
+  const sendingMessageValue = createUiMessage("assistant", language, String(text.sending), "sending");
+  const {
+    chatError,
+    chatInput,
+    chatMessages,
+    chatStarted,
+    isSending,
+    loadingVoiceMessageId,
+    setChatInput,
+    setChatMessages,
+    speakingMessageId,
+    speakAssistantMessage,
+    submitChat,
+    ttsAutoEnabled,
+    setTtsAutoEnabled
+  } = useChat({
+    apiBaseUrl,
+    chatErrorMessage: String(text.chatError),
+    createMessage: createUiMessage,
+    getHeaders: getNeteaseSessionHeaders,
+    initialMessages: initialChat[language],
+    language,
+    libraryContext: {
+      currentPlaybackTime: formatPlaybackTime(currentPlaybackTime),
+      currentTrack: currentTrack
+        ? {
+            title: currentTrack.title,
+            artist: currentTrack.artist,
+            duration: currentTrack.duration,
+            isPlaying
+          }
+        : undefined,
+      queue
+    },
+    onApplyAssistantPlan: applyAssistantPlan,
+    sendingMessage: sendingMessageValue,
+    storageKeyTtsAuto: storageKeys.ttsAuto
+  });
+
   useEffect(() => {
     const savedLanguage = window.localStorage.getItem(storageKeys.language) as Language | null;
     const savedTheme = window.localStorage.getItem(storageKeys.theme) as ThemeMode | null;
@@ -175,7 +181,7 @@ export default function HomePage() {
     if (savedTheme === "night" || savedTheme === "day") {
       setTheme(savedTheme);
     }
-  }, []);
+  }, [setChatMessages]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -186,7 +192,23 @@ export default function HomePage() {
     if (!chatStarted) {
       setChatMessages(initialChat[language]);
     }
-  }, [chatStarted, language, theme]);
+  }, [chatStarted, language, theme, setChatMessages]);
+
+  useEffect(() => {
+    setAddedSuggestionKeys([]);
+  }, [language]);
+
+  useEffect(() => {
+    if (!neteaseProfile?.avatarUrl) {
+      return;
+    }
+
+    setChatMessages((current) =>
+      current.map((message) =>
+        message.role === "user" ? { ...message, avatarImageUrl: neteaseProfile.avatarUrl } : message
+      )
+    );
+  }, [neteaseProfile?.avatarUrl, setChatMessages]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -213,8 +235,51 @@ export default function HomePage() {
       window.cancelAnimationFrame(frame);
     };
   }, [chatMessages.length, chatError, isSending]);
+
   const playbackModeLabel = getPlaybackModeLabel(language, playbackMode);
   const neteasePanelLabels = getNeteasePanelLabels(language);
+  const suggestionActionLabel = language === "zh" ? "加入播放列表" : "Add to queue";
+  const suggestionAddedLabel = language === "zh" ? "已加入" : "Added";
+  const suggestionAddAllLabel = language === "zh" ? "全部加入" : "Add all";
+  const suggestionAddedAllLabel = language === "zh" ? "已全部加入" : "All added";
+  const getSuggestionKey = (messageId: string, trackId: string) => `${messageId}:${trackId}`;
+  const isSuggestionAdded = (messageId: string, trackId: string) =>
+    addedSuggestionKeys.includes(getSuggestionKey(messageId, trackId));
+  const areAllSuggestionsAdded = (message: ChatUiMessage) => {
+    const suggestions = message.suggestions || [];
+
+    return suggestions.length > 0 && suggestions.every((track) => isSuggestionAdded(message.id, track.sourceTrackId));
+  };
+
+  const markSuggestionsAdded = (messageId: string, tracks: ChatSuggestionTrack[]) => {
+    setAddedSuggestionKeys((current) => {
+      const next = new Set(current);
+
+      for (const track of tracks) {
+        next.add(getSuggestionKey(messageId, track.sourceTrackId));
+      }
+
+      return Array.from(next);
+    });
+  };
+
+  const appendSuggestionsToQueue = (messageId: string, tracks: ChatSuggestionTrack[]) => {
+    if (!tracks.length) {
+      return;
+    }
+
+    applyAssistantPlan(
+      {
+        mode: "append_queue",
+        title: "",
+        reason: "",
+        tracks
+      },
+      language
+    );
+
+    markSuggestionsAdded(messageId, tracks);
+  };
 
   return (
     <main className="theme-app relative min-h-screen overflow-hidden">
@@ -292,6 +357,7 @@ export default function HomePage() {
               />
 
               <ChatPanel
+                areAllSuggestionsAdded={areAllSuggestionsAdded}
                 chatError={chatError}
                 chatInput={chatInput}
                 chatMessages={chatMessages}
@@ -299,7 +365,31 @@ export default function HomePage() {
                 historyHintText={getHistoryHintText(language)}
                 inputPlaceholder={String(text.inputPlaceholder)}
                 isSending={isSending}
+                isSuggestionAdded={isSuggestionAdded}
+                loadingVoiceMessageId={loadingVoiceMessageId}
+                onAddAllSuggestions={(message) =>
+                  appendSuggestionsToQueue(
+                    message.id,
+                    (message.suggestions || []).filter((track) => !isSuggestionAdded(message.id, track.sourceTrackId))
+                  )
+                }
+                onAddSuggestion={(messageId, track) => appendSuggestionsToQueue(messageId, [track])}
                 onChangeChatInput={(event) => setChatInput(event.target.value)}
+                onChatInputKeyDown={(event) => {
+                  if (event.key !== "Enter" || event.nativeEvent.isComposing) {
+                    return;
+                  }
+
+                  if (event.ctrlKey) {
+                    return;
+                  }
+
+                  event.preventDefault();
+
+                  if (!isSending && chatInput.trim()) {
+                    void submitChat();
+                  }
+                }}
                 onSubmitChat={(event) => {
                   event.preventDefault();
                   void submitChat();
@@ -307,6 +397,10 @@ export default function HomePage() {
                 onToggleTtsAuto={() => setTtsAutoEnabled((current) => !current)}
                 onVoiceAction={speakAssistantMessage}
                 sendLabel={String(text.sendLabel)}
+                suggestionActionLabel={suggestionActionLabel}
+                suggestionAddAllLabel={suggestionAddAllLabel}
+                suggestionAddedAllLabel={suggestionAddedAllLabel}
+                suggestionAddedLabel={suggestionAddedLabel}
                 sendingMessage={sendingMessageValue}
                 speakingMessageId={speakingMessageId}
                 ttsAutoEnabled={ttsAutoEnabled}

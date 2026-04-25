@@ -516,6 +516,7 @@ app.post("/api/chat", async (request, reply) => {
         content: result.content
       },
       plan: result.plan || null,
+      suggestions: result.suggestions || [],
       provider: result.provider,
       model: result.model
     };

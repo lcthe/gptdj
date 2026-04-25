@@ -25,6 +25,7 @@ export type NeteasePanelLabels = {
   neteaseSelectPlaylist: string;
   neteaseTitle: string;
   neteaseTracks: string;
+  neteaseTracksLoading: string;
   neteaseTracksPending: string;
   neteaseWaiting: string;
   noData: string;
@@ -287,7 +288,7 @@ export function NeteaseSidebar({
                   {neteaseSyncInProgress
                     ? labels.neteaseTracksPending
                     : playlistTracksLoading
-                      ? labels.neteaseWaiting
+                      ? labels.neteaseTracksLoading
                       : labels.neteaseSelectPlaylist}
                 </p>
               </div>

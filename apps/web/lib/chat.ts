@@ -1,5 +1,5 @@
 import type { Language } from "../types/app";
-import type { ChatApiResponse, ChatRole, ChatUiMessage } from "../types/chat";
+import type { ChatApiResponse, ChatRole, ChatSuggestionTrack, ChatUiMessage } from "../types/chat";
 
 export const getCurrentTime = () =>
   new Intl.DateTimeFormat("zh-CN", {
@@ -25,7 +25,56 @@ export const sanitizeAssistantReply = (reply: string) => {
     return reply;
   }
 
-  return reply;
+  return reply
+    .replace(/\*\*(.*?)\*\*/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^[\-\*\u2022]\s+/gm, "")
+    .trim();
+};
+
+const sentenceSplitPattern = /(?<=[。！？])\s+|(?<=[.?!])\s+(?=[A-Z0-9])/;
+
+export const splitMessageIntoParagraphs = (body: string) => {
+  const normalized = body.replace(/\r\n/g, "\n").trim();
+
+  if (!normalized) {
+    return [];
+  }
+
+  const explicitParagraphs = normalized
+    .split(/\n{2,}/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  if (explicitParagraphs.length > 1) {
+    return explicitParagraphs;
+  }
+
+  const lines = normalized
+    .split("\n")
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  if (lines.length > 1) {
+    return lines;
+  }
+
+  const sentences = normalized
+    .split(sentenceSplitPattern)
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  if (sentences.length >= 4) {
+    const paragraphs: string[] = [];
+
+    for (let index = 0; index < sentences.length; index += 2) {
+      paragraphs.push(sentences.slice(index, index + 2).join(" "));
+    }
+
+    return paragraphs;
+  }
+
+  return [normalized];
 };
 
 export const composeAssistantReply = (
@@ -39,38 +88,44 @@ export const composeAssistantReply = (
     return safeReply;
   }
 
-  const reasonLabel = language === "zh" ? "鎺掓瓕鍘熷洜" : "Why this plan";
+  const reasonLabel = language === "zh" ? "这么排的原因" : "Why this plan works";
   const actionLabel =
     plan.mode === "append_queue"
       ? language === "zh"
-        ? "杩藉姞鍒伴槦鍒?"
+        ? "加入当前播放列表"
         : "Append to queue"
       : plan.mode === "keep_queue"
         ? language === "zh"
-          ? "淇濈暀褰撳墠闃熷垪"
+          ? "保留当前播放列表"
           : "Keep current queue"
         : language === "zh"
-          ? "鏇挎崲褰撳墠闃熷垪"
+          ? "替换当前播放列表"
           : "Replace current queue";
 
-  return `${safeReply}\n\n${plan.title} 路 ${actionLabel}\n${reasonLabel}锛?{plan.reason}`;
+  return `${safeReply}\n\n${plan.title} · ${actionLabel}\n${reasonLabel}：${plan.reason}`;
 };
 
 export const createUiMessage = ({
+  assistantAvatar = "GJ",
   assistantMeta,
+  avatarImageUrl,
   body,
   id,
   language,
   role,
+  suggestions,
   time = getCurrentTime(),
   userMeta,
-  zhUserAvatar = "鎴?"
+  zhUserAvatar = "我"
 }: {
+  assistantAvatar?: string;
   assistantMeta: string;
+  avatarImageUrl?: string;
   body: string;
   id: string;
   language: Language;
   role: ChatRole;
+  suggestions?: ChatSuggestionTrack[];
   time?: string;
   userMeta: string;
   zhUserAvatar?: string;
@@ -81,6 +136,8 @@ export const createUiMessage = ({
     meta: role === "assistant" ? assistantMeta : userMeta,
     body,
     time,
-    avatar: role === "assistant" ? "AI" : language === "zh" ? zhUserAvatar : "ME"
+    avatar: role === "assistant" ? assistantAvatar : language === "zh" ? zhUserAvatar : "ME",
+    avatarImageUrl: role === "user" ? avatarImageUrl : undefined,
+    suggestions: role === "assistant" ? suggestions : undefined
   };
 };

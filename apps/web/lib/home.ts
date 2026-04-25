@@ -41,6 +41,7 @@ export const getNeteasePanelLabels = (language: Language): NeteasePanelLabels =>
     neteaseSelectPlaylist: String(text.neteaseSelectPlaylist),
     neteaseTitle: String(text.neteaseTitle),
     neteaseTracks: String(text.neteaseTracks),
+    neteaseTracksLoading: String(text.neteaseTracksLoading),
     neteaseTracksPending: String(text.neteaseTracksPending),
     neteaseWaiting: String(text.neteaseWaiting),
     noData: String(text.noData),
