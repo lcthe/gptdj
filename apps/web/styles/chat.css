@@ -1,11 +1,10 @@
 .gptdj-chat-panel {
   min-height: 0;
-  border-radius: 28px;
+  border-radius: 0;
   background:
-    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.08) 0.65px, transparent 0.85px),
     var(--panel-bg);
-  background-size: 20px 20px, 20px 20px, auto;
+  background-size: 16px 16px, auto;
   padding: 18px;
 }
 
@@ -544,10 +543,9 @@ html[data-theme="day"] .gptdj-chat-suggestion-bulk-added {
 html[data-theme="day"] .gptdj-cover-tile,
 html[data-theme="day"] .gptdj-chat-panel {
   background:
-    linear-gradient(rgba(58, 54, 48, 0.028) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(58, 54, 48, 0.028) 1px, transparent 1px),
-    rgba(248, 242, 234, 0.74);
-  background-size: 20px 20px, 20px 20px, auto;
+    radial-gradient(circle, rgba(58, 54, 48, 0.14) 0.6px, transparent 0.8px),
+    transparent;
+  background-size: 16px 16px, auto;
 }
 
 html[data-theme="day"] .gptdj-chat-input-shell {

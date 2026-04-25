@@ -3,17 +3,16 @@
 .gptdj-side-card,
 .gptdj-scene-card,
 .gptdj-tool-btn {
-  border: 1px solid var(--shell-border);
-  background: var(--panel-bg);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .gptdj-player-card {
   display: grid;
   gap: 0;
-  border-radius: 18px;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.015));
+  border-radius: 0;
+  background: transparent;
   overflow: hidden;
   padding: 0;
 }
@@ -43,8 +42,66 @@
   text-align: center;
 }
 
+.gptdj-player-clock-time-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: clamp(88px, 10vw, 128px);
+}
+
+.gptdj-player-clock-eq {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  display: flex;
+  align-items: center;
+  gap: clamp(4px, 0.5vw, 7px);
+  transform: translate(-50%, -50%);
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+.gptdj-player-clock-eq span {
+  display: block;
+  width: clamp(3px, 0.32vw, 4px);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(111, 255, 199, 0.12), rgba(111, 255, 199, 0.55), rgba(111, 255, 199, 0.12));
+  box-shadow: 0 0 10px rgba(111, 255, 199, 0.12);
+}
+
+.gptdj-player-clock-eq span:nth-child(1),
+.gptdj-player-clock-eq span:nth-child(12) {
+  height: 14px;
+}
+
+.gptdj-player-clock-eq span:nth-child(2),
+.gptdj-player-clock-eq span:nth-child(11) {
+  height: 24px;
+}
+
+.gptdj-player-clock-eq span:nth-child(3),
+.gptdj-player-clock-eq span:nth-child(10) {
+  height: 34px;
+}
+
+.gptdj-player-clock-eq span:nth-child(4),
+.gptdj-player-clock-eq span:nth-child(9) {
+  height: 18px;
+}
+
+.gptdj-player-clock-eq span:nth-child(5),
+.gptdj-player-clock-eq span:nth-child(8) {
+  height: 42px;
+}
+
+.gptdj-player-clock-eq span:nth-child(6),
+.gptdj-player-clock-eq span:nth-child(7) {
+  height: 56px;
+}
+
 .gptdj-player-clock-time {
   position: relative;
+  z-index: 1;
   color: rgba(248, 249, 251, 0.96);
   font-family: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
   font-size: clamp(52px, 9vw, 96px);
@@ -134,53 +191,108 @@
 
 .gptdj-player-topline {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
 }
 
-.gptdj-player-chip {
+.gptdj-player-track-badge {
   display: inline-flex;
   align-items: center;
-  min-height: 20px;
-  padding: 0 8px;
-  border-radius: 999px;
-  border: 0;
-  background: transparent;
-  color: rgba(111, 255, 199, 0.95);
+  gap: 10px;
+  min-width: 0;
+}
+
+.gptdj-player-track-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.gptdj-player-track-name,
+.gptdj-player-track-state {
+  margin: 0;
+}
+
+.gptdj-player-track-name {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.01em;
+}
+
+.gptdj-player-track-separator,
+.gptdj-player-track-inline-artist {
+  color: var(--text-secondary);
+}
+
+.gptdj-player-track-inline-artist {
+  font-weight: 500;
+}
+
+.gptdj-player-track-state {
+  color: var(--text-subtle);
   font-size: 9px;
   font-weight: 700;
+  line-height: 1;
   letter-spacing: 0.18em;
   text-transform: uppercase;
 }
 
-.gptdj-player-chip-soft {
-  color: var(--text-secondary);
-}
-
-.gptdj-player-headline {
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: 8px;
-}
-
-.gptdj-player-title-wrap {
-  display: grid;
+.gptdj-player-status-wave {
+  display: inline-flex;
+  align-items: flex-end;
   gap: 3px;
+  height: 14px;
+  flex: 0 0 auto;
 }
 
-.gptdj-player-title {
-  margin: 0;
-  font-size: clamp(18px, 2vw, 22px);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  line-height: 1;
+.gptdj-player-status-wave span {
+  display: block;
+  width: 3px;
+  height: 5px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.52;
+  transform-origin: center bottom;
 }
 
-.gptdj-player-artist {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.2;
+.gptdj-player-status-wave span:nth-child(1) {
+  height: 7px;
+}
+
+.gptdj-player-status-wave span:nth-child(2) {
+  height: 12px;
+}
+
+.gptdj-player-status-wave span:nth-child(3) {
+  height: 9px;
+}
+
+.gptdj-player-status-wave span:nth-child(4) {
+  height: 6px;
+}
+
+.gptdj-player-status-wave-active span {
+  opacity: 1;
+  animation: gptdj-player-status-bounce 1s ease-in-out infinite;
+}
+
+.gptdj-player-status-wave-active span:nth-child(1) {
+  animation-delay: 0s;
+}
+
+.gptdj-player-status-wave-active span:nth-child(2) {
+  animation-delay: 0.14s;
+}
+
+.gptdj-player-status-wave-active span:nth-child(3) {
+  animation-delay: 0.28s;
+}
+
+.gptdj-player-status-wave-active span:nth-child(4) {
+  animation-delay: 0.42s;
 }
 
 .gptdj-live-pill {
@@ -393,25 +505,48 @@
   color: rgba(111, 255, 199, 0.95);
 }
 
-html[data-theme="day"] .gptdj-player-card {
-  background:
-    linear-gradient(180deg, rgba(252, 247, 239, 0.88), rgba(241, 234, 223, 0.76));
-  box-shadow: 0 14px 36px rgba(92, 72, 40, 0.08);
+@keyframes gptdj-player-status-bounce {
+  0%,
+  100% {
+    transform: scaleY(0.55);
+  }
+
+  50% {
+    transform: scaleY(1.35);
+  }
 }
 
-html[data-theme="day"] .gptdj-player-chip-soft,
+html[data-theme="day"] .gptdj-player-card {
+  background: transparent;
+  box-shadow: none;
+}
+
 html[data-theme="day"] .gptdj-playlist-panel {
   border-color: rgba(58, 54, 48, 0.1);
   background: transparent;
 }
 
-html[data-theme="day"] .gptdj-player-chip {
-  color: #13795b;
+html[data-theme="day"] .gptdj-player-track-state {
+  color: rgba(19, 121, 91, 0.74);
+}
+
+html[data-theme="day"] .gptdj-player-track-separator,
+html[data-theme="day"] .gptdj-player-track-inline-artist {
+  color: rgba(33, 38, 44, 0.72);
 }
 
 html[data-theme="day"] .gptdj-player-clock-time {
   color: rgba(44, 47, 50, 0.3);
   text-shadow: none;
+}
+
+html[data-theme="day"] .gptdj-player-clock-eq {
+  opacity: 0.2;
+}
+
+html[data-theme="day"] .gptdj-player-clock-eq span {
+  background: linear-gradient(180deg, rgba(19, 121, 91, 0.08), rgba(19, 121, 91, 0.3), rgba(19, 121, 91, 0.08));
+  box-shadow: none;
 }
 
 html[data-theme="day"] .gptdj-player-clock-weekday {

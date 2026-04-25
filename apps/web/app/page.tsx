@@ -286,8 +286,8 @@ export default function HomePage() {
     <main className="theme-app relative min-h-screen overflow-hidden">
       <div className="theme-atmosphere pointer-events-none absolute inset-0" />
 
-      <div className="relative mx-auto flex min-h-screen w-full max-w-[1320px] flex-col px-4 py-4 sm:px-6 lg:px-8">
-        <section className="radio-shell flex min-h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-[32px] border shadow-[0_20px_80px_rgba(0,0,0,0.18)]">
+      <div className="relative mx-auto flex min-h-screen w-full max-w-[1320px] flex-col px-0 py-0 sm:px-4 sm:py-4 lg:px-6 lg:py-6">
+        <section className="radio-shell flex min-h-screen flex-col overflow-hidden sm:min-h-[calc(100vh-2rem)]">
           <AppHeader
             accountSlot={
               <NeteaseAccountMenu

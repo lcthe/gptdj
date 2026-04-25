@@ -214,7 +214,23 @@ export function PlayerPanel({
           <div className="gptdj-player-content">
             <div className="gptdj-player-topbar">
               <div className="gptdj-player-clock">
-                <div className="gptdj-player-clock-time">{clockTime}</div>
+                <div className="gptdj-player-clock-time-wrap">
+                  <div className="gptdj-player-clock-eq" aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                    <span />
+                    <span />
+                    <span />
+                    <span />
+                    <span />
+                    <span />
+                    <span />
+                    <span />
+                    <span />
+                  </div>
+                  <div className="gptdj-player-clock-time">{clockTime}</div>
+                </div>
                 <p className="gptdj-player-clock-weekday">{clockWeekday}</p>
                 <p className="gptdj-player-clock-date">{clockDate}</p>
                 <div className="gptdj-player-clock-status">
@@ -225,13 +241,26 @@ export function PlayerPanel({
 
               <div className="min-w-0 gptdj-player-meta">
                 <div className="gptdj-player-topline">
-                  <span className="gptdj-player-chip">{statusLabel}</span>
-                  {currentArtistTag ? <span className="gptdj-player-chip gptdj-player-chip-soft">{currentArtistTag}</span> : null}
-                </div>
-                <div className="gptdj-player-headline">
-                  <div className="min-w-0 gptdj-player-title-wrap">
-                    <h2 className="truncate gptdj-player-title">{currentTitle}</h2>
-                    <p className="theme-text-secondary truncate gptdj-player-artist">{currentArtist}</p>
+                  <div className="gptdj-player-track-badge">
+                    <span
+                      aria-hidden="true"
+                      className={`gptdj-player-status-wave ${isPlaying ? "gptdj-player-status-wave-active" : ""}`}
+                    >
+                      <span />
+                      <span />
+                      <span />
+                      <span />
+                    </span>
+                    <div className="gptdj-player-track-copy">
+                      <p className="gptdj-player-track-name">
+                        <span>{currentTitle}</span>
+                        {(currentArtistTag || currentArtist) ? <span className="gptdj-player-track-separator"> - </span> : null}
+                        {(currentArtistTag || currentArtist) ? (
+                          <span className="gptdj-player-track-inline-artist">{currentArtistTag || currentArtist}</span>
+                        ) : null}
+                      </p>
+                      <p className="gptdj-player-track-state">{statusLabel}</p>
+                    </div>
                   </div>
                 </div>
               </div>

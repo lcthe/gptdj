@@ -12,6 +12,6 @@
 .gptdj-sidebar {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 20px 16px 24px;
+  gap: 0;
+  padding: 0;
 }
